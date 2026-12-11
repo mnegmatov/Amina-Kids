@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Product, ProductColor, CartItem } from '../types';
 import { X, CheckCircle2, Phone, User, MapPin, AlertCircle, Loader2 } from 'lucide-react';
-import { formatPrice, normalizePhoneNumber } from '../utils/format';
+import { normalizePhoneNumber } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
-import { createOrder } from '../lib/orders';
+import { createOrder, formatOrderAmount, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
 import { MAX_CART_QUANTITY } from '../lib/stockCheck';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -40,6 +40,11 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+  const [quote, setQuote] = useState<OrderTotals>();
+  const cartItem = item ? toCartItem(item) : null;
+  const subtotal = cartItem ? Math.round(cartItem.product.price * cartItem.quantity * 100) / 100 : 0;
+  const deliveryAmount = quote?.deliveryAmount ?? (subtotal >= 5000 ? 0 : 390);
+  const totalPrice = quote?.totalAmount ?? Math.round((subtotal + deliveryAmount) * 100) / 100;
 
   useBodyScrollLock(!!item);
 
@@ -57,7 +62,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !item) return;
+    if (submitting || submitted || !item || !cartItem) return;
 
     const fullName = name.trim();
     const normalizedPhone = normalizePhoneNumber(phone) || phone.trim();
@@ -73,7 +78,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
     setSubmitting(true);
 
     try {
-      const result = await createOrder([toCartItem(item)], {
+      const result = await createOrder([cartItem], {
         fullName,
         phone: normalizedPhone,
         email: '',
@@ -82,13 +87,17 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
         address: '',
         paymentMethod: 'cash',
         comment: 'Быстрый заказ (1 клик)',
-      });
+      }, totalPrice);
 
       setSubmitted(true);
       onSuccess(
-        `Заказ № ${result.orderId.slice(0, 8)} на «${item.product.name}» оформлен. Итого: ${formatPrice(result.totals.totalAmount)} сомони. Мы перезвоним по номеру ${normalizedPhone}.`
+        `Заказ № ${result.orderId.slice(0, 8)} на «${item.product.name}» оформлен. Итого: ${formatOrderAmount(result.totals.totalAmount)} сомони. Мы перезвоним по номеру ${normalizedPhone}.`
       );
     } catch (err) {
+      if (err instanceof OrderTotalChangedError) {
+        setQuote(err.totals);
+        return;
+      }
       console.error('Failed to create quick-buy order:', err);
       const message =
         err instanceof Error
@@ -100,9 +109,6 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
       setSubmitting(false);
     }
   };
-
-  const quantity = item ? Math.min(MAX_CART_QUANTITY, Math.max(1, item.quantity)) : 1;
-  const totalPrice = item ? item.product.price * quantity : 0;
 
   return (
     <AnimatePresence>
@@ -159,10 +165,13 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
           <div className="flex-1 min-w-0">
             <h4 className="text-xs font-bold text-[#33261D] truncate">{item.product.name}</h4>
             <div className="text-[11px] text-[#7A695D] mt-0.5">
-              Цвет: {item.color.name} | Размер: {item.size} | {quantity} шт.
+              Цвет: {item.color.name} | Размер: {item.size} | {cartItem?.quantity} шт.
             </div>
             <div className="text-sm font-extrabold text-[#4A3A0B] mt-1">
-              {formatPrice(totalPrice)} сомони
+              Итого: {formatOrderAmount(totalPrice)} сомони
+            </div>
+            <div className="text-[11px] text-[#7A695D]">
+              Доставка: {deliveryAmount === 0 ? 'бесплатно' : `${formatOrderAmount(deliveryAmount)} сомони`}
             </div>
           </div>
         </div>
@@ -235,6 +244,11 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
               </div>
             </div>
 
+            {quote && (
+              <p role="status" className="text-xs font-medium text-[#7A695D]">
+                Сумма заказа изменилась. Подтвердите новый итог {formatOrderAmount(quote.totalAmount)} сомони.
+              </p>
+            )}
             {error && (
               <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 animate-fade-in">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -253,7 +267,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
                   <span>Оформляем заказ...</span>
                 </>
               ) : (
-                <span>Подтвердить быстрый заказ</span>
+                <span>{quote ? `Подтвердить ${formatOrderAmount(totalPrice)} сомони` : 'Подтвердить быстрый заказ'}</span>
               )}
             </button>
 

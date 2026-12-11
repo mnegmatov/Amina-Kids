@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CartItem, OrderDetails } from '../types';
 import { CheckCircle2, ArrowRight, ArrowLeft, AlertCircle, Loader2, Truck, CreditCard, ShieldCheck } from 'lucide-react';
 import { formatPrice, normalizePhoneNumber } from '../utils/format';
-import { createOrder } from '../lib/orders';
+import { createOrder, formatOrderAmount, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
 
 interface CheckoutPageProps {
   cartItems: CartItem[];
@@ -26,6 +26,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [confirmedTotal, setConfirmedTotal] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [revisedQuote, setRevisedQuote] = useState<{ key: string; totals: OrderTotals }>();
 
   const [formData, setFormData] = useState<OrderDetails>({
     fullName: '',
@@ -38,14 +39,25 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     comment: '',
   });
 
-  const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const discountAmount = Math.round(subtotal * promoDiscount);
-  const deliveryFee = formData.deliveryMethod === 'showroom' ? 0 : (subtotal - discountAmount) >= 5000 ? 0 : 390;
-  const grandTotal = subtotal - discountAmount + deliveryFee;
+  const quoteKey = JSON.stringify([
+    formData.deliveryMethod, promoCode,
+    cartItems.map((item) => [item.id, item.selectedColor.hex, item.quantity]),
+  ]);
+  const quote = revisedQuote?.key === quoteKey ? revisedQuote.totals : undefined;
+  const previewSubtotal = Math.round(cartItems.reduce(
+    (sum, item) => sum + item.product.price * item.quantity, 0,
+  ) * 100) / 100;
+  const previewDiscount = Math.round(previewSubtotal * promoDiscount);
+  const previewNet = previewSubtotal - previewDiscount;
+  const previewDelivery = formData.deliveryMethod === 'showroom' || previewNet >= 5000 ? 0 : 390;
+  const subtotal = quote?.subtotal ?? previewSubtotal;
+  const discountAmount = quote?.discountAmount ?? previewDiscount;
+  const deliveryFee = quote?.deliveryAmount ?? previewDelivery;
+  const grandTotal = quote?.totalAmount ?? Math.round((previewNet + previewDelivery) * 100) / 100;
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || step !== 3 || orderComplete) return;
 
     setSubmitError('');
     setSubmitting(true);
@@ -56,13 +68,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         ...formData,
         phone: normalizedPhone,
         promoCode: promoCode || undefined,
-      });
+      }, grandTotal);
 
       setOrderId(result.orderId);
       setConfirmedTotal(result.totals.totalAmount);
       setOrderComplete(true);
       onClearCart();
     } catch (error) {
+      if (error instanceof OrderTotalChangedError) {
+        setRevisedQuote({ key: quoteKey, totals: error.totals });
+        return;
+      }
       console.error('Failed to create order:', error);
       const message =
         error instanceof Error
@@ -114,7 +130,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </div>
           <div className="flex justify-between text-sm font-bold text-[#4A3A0B] pt-2.5 border-t border-[#E8E0D5]">
             <span>К оплате при получении:</span>
-            <span>{formatPrice(confirmedTotal)} сомони</span>
+            <span>{formatOrderAmount(confirmedTotal)} сомони</span>
           </div>
         </div>
 
@@ -415,10 +431,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           <span>Оформляем заказ...</span>
                         </>
                       ) : (
-                        <span>Оформить заказ на {formatPrice(grandTotal)} сомони</span>
+                        <span>{quote ? 'Подтвердить' : 'Оформить заказ на'} {formatOrderAmount(grandTotal)} сомони</span>
                       )}
                     </button>
                   </div>
+                  {quote && (
+                    <p role="status" className="text-xs font-medium text-[#7A695D]">
+                      Сумма заказа изменилась. Подтвердите новый итог {formatOrderAmount(quote.totalAmount)} сомони.
+                    </p>
+                  )}
                   {submitError && (
                     <div className="w-full flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 animate-fade-in">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -463,12 +484,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           <div className="pt-3 border-t border-[#E8E0D5] space-y-2 text-xs text-[#7A695D]">
             <div className="flex justify-between">
               <span>Товары:</span>
-              <span className="font-bold text-[#33261D]">{formatPrice(subtotal)} сомони</span>
+              <span className="font-bold text-[#33261D]">{formatOrderAmount(subtotal)} сомони</span>
             </div>
             {discountAmount > 0 && (
               <div className="flex justify-between text-emerald-600 font-medium">
                 <span>Скидка ({promoCode}):</span>
-                <span>-{formatPrice(discountAmount)} сомони</span>
+                <span>-{formatOrderAmount(discountAmount)} сомони</span>
               </div>
             )}
             <div className="flex justify-between">
@@ -477,7 +498,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             </div>
             <div className="flex justify-between text-sm font-extrabold text-[#4A3A0B] pt-2 border-t border-[#E8E0D5]">
               <span>Итого:</span>
-              <span>{formatPrice(grandTotal)} сомони</span>
+              <span>{formatOrderAmount(grandTotal)} сомони</span>
             </div>
           </div>
         </div>
