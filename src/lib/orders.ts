@@ -14,6 +14,60 @@ export interface OrderTotals {
   totalAmount: number;
 }
 
+export class OrderTotalChangedError extends Error {
+  constructor(readonly totals: OrderTotals) {
+    super('Сумма заказа изменилась. Подтвердите новый итог.');
+  }
+}
+
+export function formatOrderAmount(amount: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount);
+}
+
+const pendingRequests = new Map<string, string>();
+
+async function getRequestKey(payload: object): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
+  const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `amina.checkout.${fingerprint}`;
+}
+
+function getRequestId(key: string): string {
+  try {
+    const savedId = sessionStorage.getItem(key);
+    if (savedId) return savedId;
+  } catch {
+    // In-memory retries still work when storage is unavailable.
+  }
+
+  const id = pendingRequests.get(key) ?? crypto.randomUUID();
+  pendingRequests.set(key, id);
+  try {
+    sessionStorage.setItem(key, id);
+  } catch {
+    // Keep the ID in memory until the order is acknowledged.
+  }
+  return id;
+}
+
+function clearRequest(key: string) {
+  pendingRequests.delete(key);
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // There may be no stored ID.
+  }
+}
+
+function readRevisedTotals(details: string | null): OrderTotals {
+  const totals: OrderTotals | null = JSON.parse(details ?? 'null');
+  if (!totals || ![totals.subtotal, totals.discountAmount, totals.deliveryAmount, totals.totalAmount]
+    .every((amount) => Number.isFinite(amount) && amount >= 0)) {
+    throw new Error('Сервер не вернул новую сумму заказа. Попробуйте ещё раз.');
+  }
+  return totals;
+}
+
 export interface CreateOrderResult {
   orderId: string;
   totals: OrderTotals;
@@ -45,8 +99,8 @@ function formatRpcError(error: PostgrestErrorLike): string {
     return 'Внутренняя ошибка базы данных: неоднозначное имя колонки (42702). Пожалуйста, примените обновлённый файл supabase-secure-checkout-rpc.sql.';
   }
 
-  if (code === '42883') {
-    return 'Функция оформления заказа (create_order_secure) не найдена в базе данных. Выполните скрипт supabase-secure-checkout-rpc.sql в Supabase SQL Editor.';
+  if (code === '42883' || code === 'PGRST202') {
+    return 'Оформление заказа временно недоступно. Попробуйте позже или свяжитесь с нами.';
   }
 
   if (code === '42501') {
@@ -75,13 +129,14 @@ function formatRpcError(error: PostgrestErrorLike): string {
  * so this client no longer touches `customers` directly — see
  * supabase-customers-policies.sql for why that matters.
  *
- * Requires supabase-secure-checkout-rpc.sql to have been run in Supabase.
+ * Requires supabase-checkout-retries-and-total.sql to have been run in Supabase.
  * Throws on any failure. Callers must not show a success state unless this
  * resolves without throwing.
  */
 export async function createOrder(
   cartItems: CartItem[],
-  details: OrderDetails
+  details: OrderDetails,
+  expectedTotal: number,
 ): Promise<CreateOrderResult> {
   if (cartItems.length === 0) {
     throw new Error('Корзина пуста');
@@ -136,19 +191,34 @@ export async function createOrder(
     };
   });
 
+  // Keep the same request ID when the order data is unchanged, including
+  // after a lost response or a revised quote. The quote is not order identity.
+  items.sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right), 'en'));
+  const payload = {
+    p_full_name: fullName,
+    p_phone: phone,
+    p_email: details.email.trim() || null,
+    p_city: city,
+    p_address: details.address.trim() || null,
+    p_delivery_method: details.deliveryMethod,
+    p_payment_method: details.paymentMethod,
+    p_comment: details.comment?.trim() || null,
+    p_promo_code: details.promoCode?.trim().toUpperCase() || null,
+    p_items: items,
+  };
+  const requestKey = await getRequestKey(payload);
+  const requestId = getRequestId(requestKey);
+
   try {
     const { data, error } = await supabase.rpc('create_order_secure', {
-      p_full_name: details.fullName.trim(),
-      p_phone: details.phone.trim(),
-      p_email: details.email.trim() || null,
-      p_city: details.city.trim(),
-      p_address: details.address.trim() || null,
-      p_delivery_method: details.deliveryMethod,
-      p_payment_method: details.paymentMethod,
-      p_comment: details.comment?.trim() || null,
-      p_promo_code: details.promoCode || null,
-      p_items: items,
+      ...payload,
+      p_request_id: requestId,
+      p_expected_total: expectedTotal,
     });
+
+    if (error?.code === 'AM001') {
+      throw new OrderTotalChangedError(readRevisedTotals(error.details));
+    }
 
     if (error) {
       console.error('[createOrder] Supabase RPC returned error:', {
@@ -170,37 +240,7 @@ export async function createOrder(
       throw new Error('Не удалось оформить заказ: сервер не вернул подтверждение.');
     }
 
-    // Asynchronously notify manager in Telegram (non-blocking)
-    try {
-      supabase.functions
-        .invoke('send-order-telegram', {
-          body: {
-            orderId: row.order_id,
-            fullName: details.fullName.trim(),
-            phone: details.phone.trim(),
-            city: details.city.trim(),
-            address: details.address?.trim() || '',
-            deliveryMethod: details.deliveryMethod,
-            paymentMethod: details.paymentMethod,
-            comment: details.comment?.trim() || '',
-            promoCode: details.promoCode || '',
-            items: cartItems.map((ci) => ({
-              name: ci.product.name,
-              color: ci.selectedColor.name,
-              size: ci.selectedSize,
-              quantity: ci.quantity,
-              price: ci.product.price,
-            })),
-            totalAmount: row.total_amount,
-          },
-        })
-        .catch((tgErr) => {
-          console.warn('[createOrder] Telegram notification dispatch failed:', tgErr);
-        });
-    } catch (notifyErr) {
-      console.warn('[createOrder] Error preparing Telegram notification:', notifyErr);
-    }
-
+    clearRequest(requestKey);
     return {
       orderId: row.order_id,
       totals: {

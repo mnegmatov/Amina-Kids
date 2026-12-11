@@ -191,14 +191,18 @@ describe('Security & Business Logic Audit Tests', () => {
     for (const sqlFile of sqlFiles) {
       const content = readFileSync(join(rootDir, sqlFile), 'utf-8');
 
-      it(`[${sqlFile}] all SECURITY DEFINER functions must set search_path = public`, () => {
-        const hasSecDefinerFunction = /create\s+(or\s+replace\s+)?function[\s\S]*?security\s+definer/i.test(content);
-        if (hasSecDefinerFunction) {
-          assert.match(
-            content,
-            /set\s+search_path\s*=\s*public/i,
-            `${sqlFile} contains SECURITY DEFINER function without 'set search_path = public'`
-          );
+      it(`[${sqlFile}] each SECURITY DEFINER function fixes its search_path`, () => {
+        const functionHeaders = content.matchAll(
+          /^create\s+(?:or\s+replace\s+)?function[\s\S]*?\bas\s+\$\w*\$/gim,
+        );
+        for (const [header] of functionHeaders) {
+          if (/security\s+definer/i.test(header)) {
+            assert.match(
+              header,
+              /^[ \t]*set[ \t]+search_path[ \t]*=[ \t]*(public|'')[ \t]*$/im,
+              `${sqlFile} contains a SECURITY DEFINER function without a fixed search_path`,
+            );
+          }
         }
       });
 
