@@ -1,4 +1,5 @@
 import React from 'react';
+import { shopInstagram, shopTelegram, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
 import { PageType, ProductCategory } from '../types';
 import { ArrowUp, MapPin, Phone, Mail, Heart } from 'lucide-react';
 
@@ -110,17 +111,18 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           <div className="space-y-3.5">
             <p className="text-[11px] uppercase tracking-widest text-[#E2A69B] font-bold mb-3.5">Контакты</p>
             <div className="space-y-2 text-xs text-[#F7F1E5]/90">
-              <p className="font-semibold text-sm text-white">+992 (99) 012-34-56</p>
+              <a href={shopWhatsAppUrl} target="_blank" rel="noreferrer" className="font-semibold text-sm text-white hover:underline">
+                +{shopWhatsAppNumber}
+              </a>
               <p className="opacity-80">Душанбе, пр. Рудаки, 22</p>
-              <p className="opacity-80">hello@aminakids.tj</p>
             </div>
 
             <div className="flex gap-3 pt-2">
               <a
-                href="https://instagram.com"
+                href={shopInstagram.url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Наш Instagram"
+                aria-label={`Instagram ${shopInstagram.label}`}
                 className="w-11 h-11 sm:w-9 sm:h-9 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-full border border-[#F7F1E5]/20 flex items-center justify-center cursor-pointer hover:bg-[#E2A69B] hover:border-[#E2A69B] active:scale-95 transition-all text-white"
               >
                 <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor" aria-hidden="true">
@@ -128,10 +130,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 </svg>
               </a>
               <a
-                href="https://t.me"
+                href={shopTelegram.url}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Наш Telegram канал"
+                aria-label={`Telegram ${shopTelegram.label}`}
                 className="w-11 h-11 sm:w-9 sm:h-9 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-full border border-[#F7F1E5]/20 flex items-center justify-center cursor-pointer hover:bg-[#E2A69B] hover:border-[#E2A69B] active:scale-95 transition-all text-white"
               >
                 <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor" aria-hidden="true">
@@ -139,7 +141,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                 </svg>
               </a>
               <a
-                href="https://wa.me"
+                href={shopWhatsAppUrl}
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Связаться в WhatsApp"
