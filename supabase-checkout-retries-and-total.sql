@@ -248,6 +248,7 @@ declare
   v_job record;
   v_response record;
   v_content jsonb;
+  v_telegram_result jsonb;
   v_notification jsonb;
   v_url text;
   v_edge_key text;
@@ -292,9 +293,11 @@ begin
       exception when data_exception then
         v_content := null;
       end;
+      -- The deployed Edge Function wraps Telegram's response under "result".
+      v_telegram_result := coalesce(v_content -> 'result', v_content);
 
       if v_response.status_code between 200 and 299
-         and (v_content -> 'ok') is distinct from 'false'::jsonb
+         and (v_telegram_result -> 'ok') is distinct from 'false'::jsonb
          and (v_content -> 'success') is distinct from 'false'::jsonb then
         update amina_checkout.order_requests
         set notification_status = 'sent', notification_issue = null
@@ -309,12 +312,13 @@ begin
         (v_response.status_code is null and not coalesce(v_response.timed_out, false)
           and v_response.error_msg ~* '^(failed to connect|could not resolve host|could not connect|couldn.t connect)')
         or (v_response.status_code = 503 and v_content ->> 'code' = 'BOOT_ERROR')
-        or (v_content -> 'ok' = 'false'::jsonb
-          and (v_content ->> 'error_code' = '429' or v_content ->> 'error_code' ~ '^5[0-9]{2}$'));
+        or (v_telegram_result -> 'ok' = 'false'::jsonb
+          and (v_telegram_result ->> 'error_code' = '429'
+            or v_telegram_result ->> 'error_code' ~ '^5[0-9]{2}$'));
 
       v_retry_seconds := least(60, power(2, least(v_job.notification_attempts, 6))) * 60;
-      if v_content #>> '{parameters,retry_after}' ~ '^[0-9]{1,8}$' then
-        v_retry_seconds := greatest(v_retry_seconds, (v_content #>> '{parameters,retry_after}')::integer);
+      if v_telegram_result #>> '{parameters,retry_after}' ~ '^[0-9]{1,8}$' then
+        v_retry_seconds := greatest(v_retry_seconds, (v_telegram_result #>> '{parameters,retry_after}')::integer);
       end if;
 
       update amina_checkout.order_requests
