@@ -14,6 +14,8 @@ export interface AdminOrder {
   payment_method: string;
   comment: string | null;
   promo_code: string | null;
+  privacy_policy_version: string | null;
+  privacy_accepted_at: string | null;
   subtotal: number;
   discount_amount: number;
   delivery_amount: number;
@@ -70,6 +72,8 @@ function normalizeOrder(row: Record<string, unknown>): AdminOrder {
     payment_method: String(row.payment_method ?? ''),
     comment: row.comment ? String(row.comment) : null,
     promo_code: row.promo_code ? String(row.promo_code) : null,
+    privacy_policy_version: row.privacy_policy_version ? String(row.privacy_policy_version) : null,
+    privacy_accepted_at: row.privacy_accepted_at ? String(row.privacy_accepted_at) : null,
     subtotal: Number(row.subtotal ?? 0),
     discount_amount: Number(row.discount_amount ?? 0),
     delivery_amount: Number(row.delivery_amount ?? 0),
@@ -82,7 +86,7 @@ function normalizeOrder(row: Record<string, unknown>): AdminOrder {
 export async function fetchAdminOrders(): Promise<AdminOrder[]> {
   const { data, error } = await supabase
     .from('orders')
-    .select('id, customer_id, full_name, phone, email, city, address, delivery_method, payment_method, comment, promo_code, subtotal, discount_amount, delivery_amount, total_amount, status, created_at')
+    .select('id, customer_id, full_name, phone, email, city, address, delivery_method, payment_method, comment, promo_code, privacy_policy_version, privacy_accepted_at, subtotal, discount_amount, delivery_amount, total_amount, status, created_at')
     .order('created_at', { ascending: false });
 
   if (error) throw error;
@@ -115,7 +119,7 @@ export async function updateAdminOrderStatus(orderId: string, status: OrderStatu
     .select('id')
     .maybeSingle();
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
 
   if (!data) {
     throw new Error(

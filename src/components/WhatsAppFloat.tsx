@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
+import { shopWhatsAppNumber } from '../data/storeContacts';
 
 interface WhatsAppFloatProps {
   phone?: string;
 }
 
 export const WhatsAppFloat: React.FC<WhatsAppFloatProps> = ({
-  phone = '992990123456',
+  phone = shopWhatsAppNumber,
 }) => {
   const [tooltipDismissed, setTooltipDismissed] = useState(false);
 

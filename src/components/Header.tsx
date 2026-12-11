@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { shopHours, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
 import { PageType, Product, ProductCategory } from '../types';
 import {
   ShoppingBag,
@@ -600,20 +601,20 @@ export const Header: React.FC<HeaderProps> = ({
                   {/* Drawer Footer (non-collapsible, with safe-area padding) */}
                   <div className="shrink-0 p-4 border-t border-[#E8E0D5] pb-safe bg-[#FAF6F0]/80 space-y-2.5">
                     <a
-                      href="tel:+992990123456"
+                      href={`tel:+${shopWhatsAppNumber}`}
                       className="flex items-center gap-2.5 font-bold text-xs text-[#4A3A0B] hover:text-[#E2A69B] transition-colors min-h-[44px] px-2 py-1 rounded-xl hover:bg-white/80"
                     >
                       <div className="w-8 h-8 rounded-full bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] shrink-0">
                         <Phone className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <span className="block text-xs font-bold">+992 (99) 012-34-56</span>
+                        <span className="block text-xs font-bold">+{shopWhatsAppNumber}</span>
                         <span className="block text-[10px] font-normal text-[#7A695D]">Прямой звонок</span>
                       </div>
                     </a>
 
                     <a
-                      href="https://wa.me/992990123456"
+                      href={shopWhatsAppUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="flex items-center gap-2.5 font-semibold text-xs text-[#4A3A0B] hover:text-emerald-700 transition-colors min-h-[44px] px-2 py-1 rounded-xl hover:bg-white/80"
@@ -628,7 +629,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </a>
 
                     <p className="text-[10px] text-[#7A695D]/80 pt-1 text-center border-t border-[#E8E0D5]/50">
-                      Ежедневно с 09:00 до 21:00 • Душанбе
+                      {shopHours} • Душанбе
                     </p>
                   </div>
                 </motion.aside>

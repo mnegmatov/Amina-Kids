@@ -10,7 +10,9 @@ import {
 
 import { PRODUCTS } from './data/products';
 import { fetchProductsFromSupabase } from './lib/products';
-import { validatePromoCode } from './lib/promoCodes';
+import { validatePromoCode, type PromoDiscount } from './lib/promoCodes';
+import { fetchPrivacyPolicy, type PrivacyPolicy } from './lib/privacyPolicy';
+import { PrivacyPage } from './pages/PrivacyPage';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { Toast } from './components/Toast';
@@ -187,7 +189,20 @@ export default function App() {
 
   // Promo Code State
   const [promoCode, setPromoCode] = useState<string>('');
-  const [promoDiscount, setPromoDiscount] = useState<number>(0);
+  const [promoDiscount, setPromoDiscount] = useState<PromoDiscount | null>(null);
+  const [promoNeedsPhone, setPromoNeedsPhone] = useState(false);
+  const [privacyPolicy, setPrivacyPolicy] = useState<PrivacyPolicy | null>();
+  const [privacyRevision, setPrivacyRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPrivacyPolicy().catch(() => null).then((policy) => {
+      if (!cancelled) setPrivacyPolicy(policy);
+    });
+    return () => { cancelled = true; };
+  }, [privacyRevision]);
+
+  const reloadPrivacyPolicy = () => setPrivacyRevision((revision) => revision + 1);
 
   // Validated against the `promo_codes` table via `validate_promo_code()` —
   // see lib/promoCodes.ts. This is a preview only; create_order_secure()
@@ -198,21 +213,27 @@ export default function App() {
   ): Promise<{ success: boolean; message: string }> => {
     const result = await validatePromoCode(code);
 
-    if (result.success) {
-      setPromoCode(code.trim().toUpperCase());
-      setPromoDiscount(result.discountRate);
-    } else {
-      setPromoCode('');
-      setPromoDiscount(0);
+    if (result.status === 'unavailable') {
+      return { success: false, message: result.message };
     }
 
-    return { success: result.success, message: result.message };
+    const accepted = result.status === 'valid' || result.status === 'needs_phone';
+    setPromoCode(accepted ? code.trim().toUpperCase() : '');
+    setPromoNeedsPhone(result.status === 'needs_phone');
+    setPromoDiscount(result.status === 'valid' ? result.discount : null);
+
+    if (result.status !== 'valid') return { success: accepted, message: result.message };
+    const { percentage, fixedAmount, minimumSubtotal } = result.discount;
+    const amount = fixedAmount === null ? `${percentage}%` : `${fixedAmount} сомони`;
+    const minimum = minimumSubtotal > 0 ? ` при сумме товаров от ${minimumSubtotal} сомони` : '';
+    return { success: true, message: `Промокод принят. Скидка ${amount}${minimum}.` };
   };
 
   const handleClearCart = () => {
     setCartItems([]);
     setPromoCode('');
-    setPromoDiscount(0);
+    setPromoDiscount(null);
+    setPromoNeedsPhone(false);
   };
 
   // Persist Cart
@@ -544,8 +565,13 @@ export default function App() {
             }
             promoCode={promoCode}
             promoDiscount={promoDiscount}
+            promoNeedsPhone={promoNeedsPhone}
+            privacyPolicy={privacyPolicy}
+            onPrivacyPolicyChanged={reloadPrivacyPolicy}
           />
         )}
+
+        {activePage === 'privacy' && <PrivacyPage current={privacyPolicy} />}
 
         {activePage === 'about' && (
           <AboutPage />
@@ -632,6 +658,8 @@ export default function App() {
             : 'quick-buy-none'
         }
         item={quickBuyItem}
+        privacyPolicy={privacyPolicy}
+        onPrivacyPolicyChanged={reloadPrivacyPolicy}
         onClose={() =>
           setQuickBuyItem(null)
         }

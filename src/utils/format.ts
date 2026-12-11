@@ -23,3 +23,6 @@ export function normalizePhoneNumber(phone: string): string {
   return hasLeadingPlus ? `+${digitsOnly}` : digitsOnly;
 }
 
+export function formatOrderAmount(amount: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount);
+}

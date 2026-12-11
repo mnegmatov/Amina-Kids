@@ -13,15 +13,25 @@ import {
   AdminPromoCodesError,
 } from './adminPromoCodes';
 import { formatPromoDateInput } from '../../lib/promoCodes';
+import { formatOrderAmount } from '../../utils/format';
 
 function emptyForm(): AdminPromoCodeInput {
   return {
     code: '',
-    discount_percentage: 10,
+    discount_type: 'percentage',
+    discount_value: '10',
+    minimum_subtotal: '',
+    assigned_phone: '',
     is_active: true,
     expires_at: null,
     usage_limit: null,
   };
+}
+
+function formatDiscount(promo: AdminPromoCode) {
+  return promo.fixed_amount === null
+    ? `${formatOrderAmount(promo.discount_percentage ?? 0)}%`
+    : `${formatOrderAmount(promo.fixed_amount)} сомони`;
 }
 
 function formatDate(value: string | null) {
@@ -79,7 +89,10 @@ export const AdminPromoCodesPage: React.FC = () => {
   const openEdit = (promo: AdminPromoCode) => {
     setForm({
       code: promo.code,
-      discount_percentage: promo.discount_percentage,
+      discount_type: promo.fixed_amount === null ? 'percentage' : 'fixed',
+      discount_value: String(promo.fixed_amount ?? promo.discount_percentage),
+      minimum_subtotal: promo.minimum_subtotal ? String(promo.minimum_subtotal) : '',
+      assigned_phone: promo.assigned_phone ?? '',
       is_active: promo.is_active,
       expires_at: formatPromoDateInput(promo.expires_at) || null,
       usage_limit: promo.usage_limit,
@@ -98,15 +111,26 @@ export const AdminPromoCodesPage: React.FC = () => {
     if (submitting) return;
 
     const trimmedCode = form.code.trim();
-    if (!trimmedCode) {
-      setFormError('Укажите код промокода.');
+    if (!trimmedCode || trimmedCode.length > 64) {
+      setFormError('Укажите код длиной до 64 символов.');
       return;
     }
-    if (!Number.isFinite(form.discount_percentage) || form.discount_percentage <= 0 || form.discount_percentage > 100) {
-      setFormError('Скидка должна быть от 1 до 100%.');
+    const discount = Number(form.discount_value);
+    const fixed = form.discount_type === 'fixed';
+    if (!Number.isFinite(discount) || discount <= 0 || discount > (fixed ? 9999999999.99 : 100)) {
+      setFormError(fixed ? 'Укажите допустимую сумму скидки в сомони.' : 'Процент скидки должен быть больше 0 и не выше 100.');
       return;
     }
-    if (form.usage_limit != null && (!Number.isFinite(form.usage_limit) || form.usage_limit <= 0)) {
+    if (form.minimum_subtotal && !/^\d+(\.\d{1,2})?$/.test(form.minimum_subtotal)) {
+      setFormError('Укажите минимальную сумму с точностью до двух знаков после запятой.');
+      return;
+    }
+    const assignedPhone = form.assigned_phone.trim();
+    if (assignedPhone && (!/^[0-9+(). -]+$/.test(assignedPhone) || !/^\d{7,15}$/.test(assignedPhone.replace(/\D/g, '')))) {
+      setFormError('Укажите телефон получателя промокода (от 7 до 15 цифр).');
+      return;
+    }
+    if (form.usage_limit != null && (!Number.isInteger(form.usage_limit) || form.usage_limit <= 0)) {
       setFormError('Лимит использований должен быть положительным числом или пустым.');
       return;
     }
@@ -115,7 +139,7 @@ export const AdminPromoCodesPage: React.FC = () => {
     setSubmitting(true);
     try {
       if (view.mode === 'edit') {
-        await updateAdminPromoCode(view.promo.id, form);
+        await updateAdminPromoCode(view.promo, form);
       } else {
         await createAdminPromoCode(form);
       }
@@ -205,9 +229,11 @@ export const AdminPromoCodesPage: React.FC = () => {
           <form onSubmit={handleSubmit} className="bg-white rounded-3xl border border-[#E8E0D5] shadow-sm p-5 sm:p-6 space-y-5 max-w-xl">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
               <div>
-                <label className={labelClass}>Код</label>
+                <label htmlFor="promo-code" className={labelClass}>Код</label>
                 <input
+                  id="promo-code"
                   type="text"
+                  maxLength={64}
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
                   placeholder="SUMMER15"
@@ -215,19 +241,59 @@ export const AdminPromoCodesPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className={labelClass}>Скидка, %</label>
+                <label htmlFor="promo-discount-type" className={labelClass}>Тип скидки</label>
+                <select
+                  id="promo-discount-type"
+                  value={form.discount_type}
+                  onChange={(e) => setForm({ ...form, discount_type: e.target.value === 'fixed' ? 'fixed' : 'percentage', discount_value: '' })}
+                  className={inputClass}
+                >
+                  <option value="percentage">Процентная</option>
+                  <option value="fixed">Фиксированная</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="promo-discount-value" className={labelClass}>Скидка, {form.discount_type === 'fixed' ? 'сомони' : '%'}</label>
                 <input
+                  id="promo-discount-value"
                   type="number"
-                  min="1"
-                  max="100"
-                  value={form.discount_percentage}
-                  onChange={(e) => setForm({ ...form, discount_percentage: parseFloat(e.target.value) })}
+                  min={form.discount_type === 'fixed' ? '0.01' : '0'}
+                  max={form.discount_type === 'fixed' ? '9999999999.99' : '100'}
+                  step={form.discount_type === 'fixed' ? '0.01' : 'any'}
+                  value={form.discount_value}
+                  onChange={(e) => setForm({ ...form, discount_value: e.target.value })}
                   className={inputClass}
                 />
               </div>
               <div>
-                <label className={labelClass}>Действует до (необязательно)</label>
+                <label htmlFor="promo-minimum" className={labelClass}>Минимальная сумма товаров, сомони</label>
                 <input
+                  id="promo-minimum"
+                  type="number"
+                  min="0"
+                  max="9999999999.99"
+                  step="0.01"
+                  value={form.minimum_subtotal}
+                  onChange={(e) => setForm({ ...form, minimum_subtotal: e.target.value })}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="promo-phone" className={labelClass}>Телефон для индивидуального кода</label>
+                <input
+                  id="promo-phone"
+                  type="tel"
+                  maxLength={48}
+                  value={form.assigned_phone}
+                  onChange={(e) => setForm({ ...form, assigned_phone: e.target.value })}
+                  placeholder="Для всех покупателей"
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="promo-expiry" className={labelClass}>Действует до (необязательно)</label>
+                <input
+                  id="promo-expiry"
                   type="date"
                   value={form.expires_at ?? ''}
                   onChange={(e) => setForm({ ...form, expires_at: e.target.value || null })}
@@ -235,8 +301,9 @@ export const AdminPromoCodesPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className={labelClass}>Лимит использований (необязательно)</label>
+                <label htmlFor="promo-limit" className={labelClass}>Лимит использований (необязательно)</label>
                 <input
+                  id="promo-limit"
                   type="number"
                   min="1"
                   value={form.usage_limit ?? ''}
@@ -340,14 +407,16 @@ export const AdminPromoCodesPage: React.FC = () => {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Tag className="w-4 h-4 text-[#E2A69B]" />
-                          <span className="text-sm font-bold font-mono text-[#33261D]">{p.code}</span>
+                          <span className="text-sm font-bold font-mono text-[#33261D] break-all">{p.code}</span>
                         </div>
                         <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#F8EBE8] text-[#A14D46]">
-                          -{p.discount_percentage}%
+                          -{formatDiscount(p)}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-[#F0E9E1]">
+                        {p.assigned_phone && <span className="text-[#7A695D]">Индивидуальный</span>}
+                        {p.minimum_subtotal > 0 && <span className="text-[#7A695D]">От {formatOrderAmount(p.minimum_subtotal)} сомони</span>}
                         <div>
                           <span className="text-[11px] text-[#8A786A] block">Действует до:</span>
                           <span className="text-[#33261D] font-medium">{formatDate(p.expires_at)}</span>
@@ -415,7 +484,11 @@ export const AdminPromoCodesPage: React.FC = () => {
                       {promoCodes.map((p) => (
                         <tr key={p.id} className="border-b border-[#E8E0D5] last:border-0 hover:bg-[#FAF6F0]/50">
                           <td className="px-4 py-3 text-sm font-bold text-[#33261D]">{p.code}</td>
-                          <td className="px-4 py-3 text-xs text-[#33261D]">-{p.discount_percentage}%</td>
+                          <td className="px-4 py-3 text-xs text-[#33261D]">
+                            -{formatDiscount(p)}
+                            {p.assigned_phone && <span className="block text-[#7A695D]">Индивидуальный</span>}
+                            {p.minimum_subtotal > 0 && <span className="block text-[#7A695D]">От {formatOrderAmount(p.minimum_subtotal)} сомони</span>}
+                          </td>
                           <td className="px-4 py-3 text-xs text-[#7A695D]">{formatDate(p.expires_at)}</td>
                           <td className="px-4 py-3 text-xs text-[#7A695D]">
                             {p.usage_count}

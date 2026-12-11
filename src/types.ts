@@ -70,6 +70,7 @@ export type PageType =
   | 'about'
   | 'shipping'
   | 'contacts'
+  | 'privacy'
   | 'wishlist';
 
 export interface ToastMessage {
