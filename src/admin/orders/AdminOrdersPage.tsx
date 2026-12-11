@@ -108,6 +108,7 @@ export const AdminOrdersPage: React.FC = () => {
 
   const changeStatus = async (status: OrderStatus) => {
     if (!selectedOrder || status === selectedOrder.status) return;
+    setItemsError('');
     setStatusSaving(true);
     try {
       await updateAdminOrderStatus(selectedOrder.id, status);
@@ -361,6 +362,12 @@ export const AdminOrdersPage: React.FC = () => {
                   </div>
                   {selectedOrder.comment && <div className="mt-2.5 bg-[#FAF6F0] rounded-xl p-3 text-xs text-[#7A695D]"><b className="text-[#33261D]">Комментарий:</b> {selectedOrder.comment}</div>}
                   {selectedOrder.promo_code && <div className="mt-2 text-xs text-[#7A695D]">Промокод: <b>{selectedOrder.promo_code}</b></div>}
+                  {selectedOrder.privacy_policy_version && selectedOrder.privacy_accepted_at && (
+                    <div className="mt-2 text-xs text-[#7A695D]">
+                      Согласие на обработку данных · версия {selectedOrder.privacy_policy_version} ·{' '}
+                      {new Date(selectedOrder.privacy_accepted_at).toLocaleString('ru-RU')}
+                    </div>
+                  )}
                 </section>
 
                 <section className="border-t border-[#E8E0D5] pt-4">

@@ -14,14 +14,16 @@ export interface OrderTotals {
   totalAmount: number;
 }
 
+export class OrderPrivacyChangedError extends Error {
+  constructor() {
+    super('Подтвердите действующую политику конфиденциальности и отправьте заказ ещё раз.');
+  }
+}
+
 export class OrderTotalChangedError extends Error {
   constructor(readonly totals: OrderTotals) {
     super('Сумма заказа изменилась. Подтвердите новый итог.');
   }
-}
-
-export function formatOrderAmount(amount: number): string {
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount);
 }
 
 const pendingRequests = new Map<string, string>();
@@ -137,6 +139,7 @@ export async function createOrder(
   cartItems: CartItem[],
   details: OrderDetails,
   expectedTotal: number,
+  privacyPolicyVersion: string | null = null,
 ): Promise<CreateOrderResult> {
   if (cartItems.length === 0) {
     throw new Error('Корзина пуста');
@@ -214,7 +217,10 @@ export async function createOrder(
       ...payload,
       p_request_id: requestId,
       p_expected_total: expectedTotal,
+      ...(privacyPolicyVersion === null ? {} : { p_privacy_policy_version: privacyPolicyVersion }),
     });
+
+    if (error?.code === 'AM002') throw new OrderPrivacyChangedError();
 
     if (error?.code === 'AM001') {
       throw new OrderTotalChangedError(readRevisedTotals(error.details));

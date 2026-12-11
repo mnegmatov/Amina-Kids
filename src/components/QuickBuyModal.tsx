@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Product, ProductColor, CartItem } from '../types';
 import { X, CheckCircle2, Phone, User, MapPin, AlertCircle, Loader2 } from 'lucide-react';
-import { normalizePhoneNumber } from '../utils/format';
+import { normalizePhoneNumber, formatOrderAmount } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
-import { createOrder, formatOrderAmount, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
+import { createOrder, OrderPrivacyChangedError, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
+import type { PrivacyPolicy } from '../lib/privacyPolicy';
+import { PrivacyConsent } from './PrivacyConsent';
 import { MAX_CART_QUANTITY } from '../lib/stockCheck';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -16,6 +18,8 @@ interface QuickBuyModalProps {
   } | null;
   onClose: () => void;
   onSuccess: (message: string) => void;
+  privacyPolicy: PrivacyPolicy | null | undefined;
+  onPrivacyPolicyChanged: () => void;
 }
 
 function toCartItem(item: NonNullable<QuickBuyModalProps['item']>): CartItem {
@@ -33,12 +37,16 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
   item,
   onClose,
   onSuccess,
+  privacyPolicy,
+  onPrivacyPolicyChanged,
 }) => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [acceptedPolicyVersion, setAcceptedPolicyVersion] = useState<string | null>(null);
+  const canAcceptPrivacy = !privacyPolicy || acceptedPolicyVersion === privacyPolicy.version;
   const [error, setError] = useState('');
   const [quote, setQuote] = useState<OrderTotals>();
   const cartItem = item ? toCartItem(item) : null;
@@ -62,7 +70,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || submitted || !item || !cartItem) return;
+    if (submitting || submitted || !item || !cartItem || !canAcceptPrivacy) return;
 
     const fullName = name.trim();
     const normalizedPhone = normalizePhoneNumber(phone) || phone.trim();
@@ -87,7 +95,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
         address: '',
         paymentMethod: 'cash',
         comment: 'Быстрый заказ (1 клик)',
-      }, totalPrice);
+      }, totalPrice, privacyPolicy ? acceptedPolicyVersion : null);
 
       setSubmitted(true);
       onSuccess(
@@ -97,6 +105,10 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
       if (err instanceof OrderTotalChangedError) {
         setQuote(err.totals);
         return;
+      }
+      if (err instanceof OrderPrivacyChangedError) {
+        setAcceptedPolicyVersion(null);
+        onPrivacyPolicyChanged();
       }
       console.error('Failed to create quick-buy order:', err);
       const message =
@@ -256,9 +268,14 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
               </div>
             )}
 
+            {privacyPolicy && (
+              <PrivacyConsent policy={privacyPolicy} acceptedVersion={acceptedPolicyVersion}
+                onChange={setAcceptedPolicyVersion} disabled={submitting} />
+            )}
+
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !canAcceptPrivacy}
               className="w-full min-h-[48px] py-3.5 bg-[#E2A69B] hover:bg-[#C88B80] active:scale-[0.98] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md transition-all mt-2 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
             >
               {submitting ? (
@@ -271,9 +288,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
               )}
             </button>
 
-            <p className="text-[10px] text-center text-[#7A695D]">
-              Нажимая кнопку, вы соглашаетесь с условиями конфиденциальности
-            </p>
+
           </form>
         )}
           </motion.div>

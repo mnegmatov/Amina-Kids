@@ -1,7 +1,8 @@
+import { getPromoDiscount, type PromoDiscount } from '../lib/promoCodes';
 import React, { useState, useEffect } from 'react';
 import { CartItem } from '../types';
 import { X, ShoppingBag, Trash2, ArrowRight, Tag, Truck, AlertTriangle } from 'lucide-react';
-import { formatPrice } from '../utils/format';
+import { formatPrice, formatOrderAmount } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { AnimatePresence, motion } from 'motion/react';
 import { checkCartStock, maxPurchasableQty, MAX_CART_QUANTITY, StockStatus } from '../lib/stockCheck';
@@ -14,7 +15,7 @@ interface CartDrawerProps {
   onRemoveItem: (cartItemId: string) => void;
   onProceedToCheckout: () => void;
   onNavigateToCatalog: () => void;
-  promoDiscount: number;
+  promoDiscount: PromoDiscount | null;
   onApplyPromo: (code: string) => Promise<{ success: boolean; message: string }>;
 }
 
@@ -95,7 +96,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const FREE_SHIPPING_THRESHOLD = 5000;
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const discountAmount = Math.round(subtotal * promoDiscount);
+  const discountAmount = getPromoDiscount(subtotal, promoDiscount);
   const total = subtotal - discountAmount;
   const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - total);
   const progressPercent = Math.min(100, Math.round((total / FREE_SHIPPING_THRESHOLD) * 100));
@@ -350,12 +351,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="space-y-1.5 text-xs text-[#7A695D]">
                 <div className="flex justify-between">
                   <span>Сумма заказа:</span>
-                  <span className="font-semibold text-[#33261D]">{formatPrice(subtotal)} сомони</span>
+                  <span className="font-semibold text-[#33261D]">{formatOrderAmount(subtotal)} сомони</span>
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-medium">
                     <span>Скидка по промокоду:</span>
-                    <span>-{formatPrice(discountAmount)} сомони</span>
+                    <span>-{formatOrderAmount(discountAmount)} сомони</span>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -370,7 +371,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
                 <div className="flex justify-between text-sm font-extrabold text-[#4A3A0B] pt-2 border-t border-[#E8E0D5]">
                   <span>Итого к оплате:</span>
-                  <span>{formatPrice(total)} сомони</span>
+                  <span>{formatOrderAmount(total)} сомони</span>
                 </div>
               </div>
 

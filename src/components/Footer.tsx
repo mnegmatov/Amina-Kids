@@ -104,6 +104,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   Шоурум и контакты
                 </button>
               </li>
+              <li>
+                <a href="/?page=privacy" className="hover:text-[#E2A69B] transition-colors py-1 inline-block">
+                  Политика конфиденциальности
+                </a>
+              </li>
             </ul>
           </div>
 

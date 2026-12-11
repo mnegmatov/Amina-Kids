@@ -1,70 +1,58 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 
-export interface PromoValidationResult {
-  success: boolean;
-  message: string;
-  /** Fraction, e.g. 0.1 for 10%. Only meaningful when `success` is true. */
-  discountRate: number;
+export interface PromoDiscount {
+  percentage: number | null;
+  fixedAmount: number | null;
+  minimumSubtotal: number;
 }
 
-/**
- * Calls the `validate_promo_code` RPC (see supabase-promo-codes.sql) to
- * check whether a code is currently active, not expired, and under its
- * usage limit.
- *
- * This is a **preview only** — it never writes anything and never
- * increments usage. The authoritative check (and the only place a
- * discount is actually applied to an order) is inside
- * `create_order_secure()`, exactly like the existing stock-check flow
- * in `lib/stockCheck.ts`.
- */
-export async function validatePromoCode(code: string): Promise<PromoValidationResult> {
-  const normalized = code.trim();
+export type PromoValidationResult =
+  | { status: 'valid'; discount: PromoDiscount }
+  | { status: 'needs_phone' | 'invalid' | 'unavailable'; message: string };
 
-  if (!normalized) {
-    return { success: false, message: 'Введите промокод', discountRate: 0 };
-  }
+export function getPromoDiscount(subtotal: number, discount: PromoDiscount | null): number {
+  const roundedSubtotal = Math.round(subtotal * 100) / 100;
+  if (!discount || roundedSubtotal < discount.minimumSubtotal) return 0;
+  const amount = discount.fixedAmount ?? Math.round(roundedSubtotal * (discount.percentage ?? 0) / 100);
+  return Math.min(roundedSubtotal, amount);
+}
 
-  if (!isSupabaseConfigured) {
-    return {
-      success: false,
-      message: 'Сервис промокодов временно недоступен',
-      discountRate: 0,
-    };
-  }
+export async function validatePromoCode(code: string, phone?: string): Promise<PromoValidationResult> {
+  const unavailable = {
+    status: 'unavailable',
+    message: 'Не удалось проверить промокод. Попробуйте ещё раз.',
+  } as const;
 
+  if (!isSupabaseConfigured) return unavailable;
   try {
-    const { data, error } = await supabase.rpc('validate_promo_code', { p_code: normalized });
-
-    if (error) {
-      console.error('Failed to validate promo code:', error);
-      return {
-        success: false,
-        message: 'Не удалось проверить промокод. Попробуйте ещё раз.',
-        discountRate: 0,
-      };
+    const { data, error } = await supabase.rpc('validate_promo_code', {
+      p_code: code.trim().toUpperCase(),
+      p_phone: phone || null,
+    }).maybeSingle();
+    if (error) return unavailable;
+    const row = data as {
+      is_valid: boolean;
+      needs_phone: boolean;
+      discount_percentage: number | null;
+      fixed_amount: number | null;
+      minimum_subtotal: number;
+    } | null;
+    if (row?.needs_phone) {
+      return { status: 'needs_phone', message: 'Индивидуальный код проверим по телефону при оформлении.' };
     }
-
-    const row = (Array.isArray(data) ? data[0] : data) as
-      | { is_valid: boolean; discount_percentage: number | null }
-      | undefined;
-
-    if (!row || !row.is_valid || row.discount_percentage == null) {
-      return { success: false, message: 'Неверный или истёкший промокод', discountRate: 0 };
+    if (!row?.is_valid) {
+      return { status: 'invalid', message: 'Промокод недействителен или недоступен для этого номера.' };
     }
-
     return {
-      success: true,
-      message: `Промокод ${normalized.toUpperCase()} применён (-${row.discount_percentage}%)`,
-      discountRate: row.discount_percentage / 100,
+      status: 'valid',
+      discount: {
+        percentage: row.discount_percentage,
+        fixedAmount: row.fixed_amount,
+        minimumSubtotal: row.minimum_subtotal,
+      },
     };
-  } catch (err) {
-    console.error('[validatePromoCode] Network error:', err);
-    return {
-      success: false,
-      message: 'Не удалось проверить промокод. Проверьте соединение с интернетом.',
-      discountRate: 0,
-    };
+  } catch {
+    return unavailable;
   }
 }
 

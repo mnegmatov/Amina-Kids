@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CartItem, OrderDetails } from '../types';
 import { CheckCircle2, ArrowRight, ArrowLeft, AlertCircle, Loader2, Truck, CreditCard, ShieldCheck } from 'lucide-react';
-import { formatPrice, normalizePhoneNumber } from '../utils/format';
-import { createOrder, formatOrderAmount, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
+import { formatPrice, normalizePhoneNumber, formatOrderAmount } from '../utils/format';
+import { createOrder, OrderPrivacyChangedError, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
+import { getPromoDiscount, validatePromoCode, type PromoDiscount, type PromoValidationResult } from '../lib/promoCodes';
+import type { PrivacyPolicy } from '../lib/privacyPolicy';
+import { PrivacyConsent } from '../components/PrivacyConsent';
 
 interface CheckoutPageProps {
   cartItems: CartItem[];
   onClearCart: () => void;
   onNavigateHome: () => void;
   promoCode: string;
-  promoDiscount: number;
+  promoDiscount: PromoDiscount | null;
+  promoNeedsPhone: boolean;
+  privacyPolicy: PrivacyPolicy | null | undefined;
+  onPrivacyPolicyChanged: () => void;
 }
 
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
@@ -18,6 +24,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onNavigateHome,
   promoCode,
   promoDiscount,
+  promoNeedsPhone,
+  privacyPolicy,
+  onPrivacyPolicyChanged,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [step1Error, setStep1Error] = useState('');
@@ -25,6 +34,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [orderId, setOrderId] = useState('');
   const [confirmedTotal, setConfirmedTotal] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [acceptedPolicyVersion, setAcceptedPolicyVersion] = useState<string | null>(null);
+  const [personalPromo, setPersonalPromo] = useState<{ key: string; result: PromoValidationResult }>();
   const [submitError, setSubmitError] = useState('');
   const [revisedQuote, setRevisedQuote] = useState<{ key: string; totals: OrderTotals }>();
 
@@ -39,16 +50,35 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     comment: '',
   });
 
+  const checkoutPhone = normalizePhoneNumber(formData.phone) || formData.phone.trim();
+  const personalPromoKey = JSON.stringify([promoCode, checkoutPhone]);
+
+  const shouldVerifyPersonalPromo = promoNeedsPhone && step !== 1 && checkoutPhone.replace(/\D/g, '').length >= 7;
+
+  useEffect(() => {
+    if (!shouldVerifyPersonalPromo) return;
+    let cancelled = false;
+    validatePromoCode(promoCode, checkoutPhone).then((result) => {
+      if (!cancelled) setPersonalPromo({ key: personalPromoKey, result });
+    });
+    return () => { cancelled = true; };
+  }, [shouldVerifyPersonalPromo, promoCode, checkoutPhone, personalPromoKey]);
+
+  const personalResult = personalPromo?.key === personalPromoKey ? personalPromo.result : undefined;
+  const personalDiscount = personalResult?.status === 'valid' ? personalResult.discount : null;
+  const waitingForPromo = shouldVerifyPersonalPromo && !personalResult;
+  const canAcceptPrivacy = !privacyPolicy || acceptedPolicyVersion === privacyPolicy.version;
+
   const quoteKey = JSON.stringify([
-    formData.deliveryMethod, promoCode,
+    formData.deliveryMethod, promoCode, promoNeedsPhone ? checkoutPhone : null,
     cartItems.map((item) => [item.id, item.selectedColor.hex, item.quantity]),
   ]);
   const quote = revisedQuote?.key === quoteKey ? revisedQuote.totals : undefined;
   const previewSubtotal = Math.round(cartItems.reduce(
     (sum, item) => sum + item.product.price * item.quantity, 0,
   ) * 100) / 100;
-  const previewDiscount = Math.round(previewSubtotal * promoDiscount);
-  const previewNet = previewSubtotal - previewDiscount;
+  const previewDiscount = getPromoDiscount(previewSubtotal, promoNeedsPhone ? personalDiscount : promoDiscount);
+  const previewNet = Math.round((previewSubtotal - previewDiscount) * 100) / 100;
   const previewDelivery = formData.deliveryMethod === 'showroom' || previewNet >= 5000 ? 0 : 390;
   const subtotal = quote?.subtotal ?? previewSubtotal;
   const discountAmount = quote?.discountAmount ?? previewDiscount;
@@ -57,18 +87,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || step !== 3 || orderComplete) return;
+    if (submitting || step !== 3 || orderComplete || waitingForPromo || !canAcceptPrivacy) return;
 
     setSubmitError('');
     setSubmitting(true);
 
     try {
-      const normalizedPhone = normalizePhoneNumber(formData.phone) || formData.phone.trim();
       const result = await createOrder(cartItems, {
         ...formData,
-        phone: normalizedPhone,
+        phone: checkoutPhone,
         promoCode: promoCode || undefined,
-      }, grandTotal);
+      }, grandTotal, privacyPolicy ? acceptedPolicyVersion : null);
 
       setOrderId(result.orderId);
       setConfirmedTotal(result.totals.totalAmount);
@@ -78,6 +107,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       if (error instanceof OrderTotalChangedError) {
         setRevisedQuote({ key: quoteKey, totals: error.totals });
         return;
+      }
+      if (error instanceof OrderPrivacyChangedError) {
+        setAcceptedPolicyVersion(null);
+        onPrivacyPolicyChanged();
       }
       console.error('Failed to create order:', error);
       const message =
@@ -410,6 +443,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 <div className="pt-4 flex flex-col gap-3">
+                  {privacyPolicy && (
+                    <PrivacyConsent policy={privacyPolicy} acceptedVersion={acceptedPolicyVersion}
+                      onChange={setAcceptedPolicyVersion} disabled={submitting} />
+                  )}
+                  {waitingForPromo && <p role="status" className="text-xs">Проверяем индивидуальный промокод…</p>}
+                  {personalResult && personalResult.status !== 'valid' && (
+                    <p role="status" className="text-xs">{personalResult.message}</p>
+                  )}
+
                   <div className="flex items-center justify-between gap-3">
                     <button
                       type="button"
@@ -422,7 +464,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={submitting || waitingForPromo || !canAcceptPrivacy}
                       className="flex-1 min-h-[48px] py-3.5 px-6 bg-[#4A3A0B] hover:bg-[#2C2008] active:scale-[0.98] text-white text-xs font-bold uppercase tracking-wider rounded-2xl shadow-md hover:shadow-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {submitting ? (
