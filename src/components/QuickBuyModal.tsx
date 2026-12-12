@@ -6,6 +6,7 @@ import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { createOrder, OrderPrivacyChangedError, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
 import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from './PrivacyConsent';
+import { TurnstileCheck } from './TurnstileCheck';
 import { MAX_CART_QUANTITY } from '../lib/stockCheck';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -46,7 +47,11 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [acceptedPolicyVersion, setAcceptedPolicyVersion] = useState<string | null>(null);
-  const canAcceptPrivacy = !privacyPolicy || acceptedPolicyVersion === privacyPolicy.version;
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const canAcceptPrivacy = privacyPolicy !== undefined
+    && privacyPolicy !== null
+    && acceptedPolicyVersion === privacyPolicy.version;
   const [error, setError] = useState('');
   const [quote, setQuote] = useState<OrderTotals>();
   const cartItem = item ? toCartItem(item) : null;
@@ -70,7 +75,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || submitted || !item || !cartItem || !canAcceptPrivacy) return;
+    if (submitting || submitted || !item || !cartItem || !canAcceptPrivacy || !turnstileToken) return;
 
     const fullName = name.trim();
     const normalizedPhone = normalizePhoneNumber(phone) || phone.trim();
@@ -95,7 +100,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
         address: '',
         paymentMethod: 'cash',
         comment: 'Быстрый заказ (1 клик)',
-      }, totalPrice, privacyPolicy ? acceptedPolicyVersion : null);
+      }, totalPrice, privacyPolicy ? acceptedPolicyVersion : null, turnstileToken);
 
       setSubmitted(true);
       onSuccess(
@@ -118,6 +123,8 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
             'Не удалось оформить заказ. Проверьте наличие товара и попробуйте ещё раз.';
       setError(message);
     } finally {
+      setTurnstileToken('');
+      setTurnstileResetSignal((current) => current + 1);
       setSubmitting(false);
     }
   };
@@ -273,9 +280,13 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
                 onChange={setAcceptedPolicyVersion} disabled={submitting} />
             )}
 
+            {privacyPolicy === undefined && <p role="alert" className="text-xs text-red-700">Не удалось загрузить действующую политику. Обновите страницу перед оформлением заказа.</p>}
+            {privacyPolicy === null && <p role="alert" className="text-xs text-red-700">Политика конфиденциальности пока не опубликована. Оформление заказа временно недоступно.</p>}
+            <TurnstileCheck onToken={setTurnstileToken} resetSignal={turnstileResetSignal} />
+
             <button
               type="submit"
-              disabled={submitting || !canAcceptPrivacy}
+              disabled={submitting || !canAcceptPrivacy || !turnstileToken}
               className="w-full min-h-[48px] py-3.5 bg-[#E2A69B] hover:bg-[#C88B80] active:scale-[0.98] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md transition-all mt-2 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
             >
               {submitting ? (

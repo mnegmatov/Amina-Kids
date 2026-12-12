@@ -1,21 +1,11 @@
 import { supabase, isSupabaseConfigured } from './supabase';
-
-export interface PromoDiscount {
-  percentage: number | null;
-  fixedAmount: number | null;
-  minimumSubtotal: number;
-}
+import type { PromoDiscount } from './promoMath';
+export { getPromoDiscount } from './promoMath';
+export type { PromoDiscount } from './promoMath';
 
 export type PromoValidationResult =
   | { status: 'valid'; discount: PromoDiscount }
   | { status: 'needs_phone' | 'invalid' | 'unavailable'; message: string };
-
-export function getPromoDiscount(subtotal: number, discount: PromoDiscount | null): number {
-  const roundedSubtotal = Math.round(subtotal * 100) / 100;
-  if (!discount || roundedSubtotal < discount.minimumSubtotal) return 0;
-  const amount = discount.fixedAmount ?? Math.round(roundedSubtotal * (discount.percentage ?? 0) / 100);
-  return Math.min(roundedSubtotal, amount);
-}
 
 export async function validatePromoCode(code: string, phone?: string): Promise<PromoValidationResult> {
   const unavailable = {

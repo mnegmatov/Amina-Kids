@@ -37,6 +37,9 @@ export class AdminPromoCodesError extends Error {
 
 function toFriendlyMessage(error: unknown, fallback: string): string {
   const code = (error as { code?: string } | null)?.code;
+  if (code === 'PGRST204' || code === '42703' || code === 'PGRST202') {
+    return 'Схема промокодов в базе устарела. Сначала примените supabase-store-upgrades.sql.';
+  }
   if (code === 'PGRST116') return 'Промокод недоступен. Вернитесь к списку и обновите его.';
   if (code === '23505') return 'Такой промокод уже существует.';
   if (code === '23514' || code === '22003') return 'Проверьте скидку, минимальную сумму, телефон и лимит использований.';
@@ -61,7 +64,7 @@ function promoValues(input: AdminPromoCodeInput) {
 export async function fetchAdminPromoCodes(): Promise<AdminPromoCode[]> {
   const { data, error } = await supabase
     .from('promo_codes')
-    .select('*')
+    .select('id,code,discount_percentage,fixed_amount,minimum_subtotal,assigned_phone,is_active,expires_at,usage_limit,usage_count,created_at')
     .order('created_at', { ascending: false });
 
   if (error) {

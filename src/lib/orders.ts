@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from './supabase';
+import { isSupabaseConfigured } from './supabase';
 import { CartItem, OrderDetails } from '../types';
 
 /**
@@ -98,7 +98,7 @@ function formatRpcError(error: PostgrestErrorLike): string {
   const msg = error.message || '';
 
   if (code === '42702') {
-    return 'Внутренняя ошибка базы данных: неоднозначное имя колонки (42702). Пожалуйста, примените обновлённый файл supabase-secure-checkout-rpc.sql.';
+    return 'Внутренняя ошибка схемы checkout. Администратору нужно проверить SQL-обновление checkout.';
   }
 
   if (code === '42883' || code === 'PGRST202') {
@@ -106,7 +106,7 @@ function formatRpcError(error: PostgrestErrorLike): string {
   }
 
   if (code === '42501') {
-    return 'Ошибка прав доступа при оформлении заказа. Убедитесь, что функции create_order_secure выдан доступ для anon и authenticated.';
+    return 'Сервис оформления заказа не настроен. Администратору нужно проверить приватный доступ checkout для серверной функции.';
   }
 
   if (code === 'PGRST301' || code === 'PGRST303') {
@@ -121,8 +121,8 @@ function formatRpcError(error: PostgrestErrorLike): string {
 }
 
 /**
- * Creates an order (and its order_items) via the `create_order_secure`
- * Postgres function — see supabase-secure-checkout-rpc.sql.
+ * Creates an order through the same-origin server function. It verifies
+ * Turnstile before invoking the private `create_order_secure` RPC.
  *
  * The server recomputes subtotal/discount/delivery/total from the
  * authoritative product prices and the promo-code rules; nothing price-
@@ -140,6 +140,7 @@ export async function createOrder(
   details: OrderDetails,
   expectedTotal: number,
   privacyPolicyVersion: string | null = null,
+  turnstileToken = '',
 ): Promise<CreateOrderResult> {
   if (cartItems.length === 0) {
     throw new Error('Корзина пуста');
@@ -179,6 +180,9 @@ export async function createOrder(
       'Сервер заказов временно недоступен (не настроено подключение к базе данных). Пожалуйста, свяжитесь с нами по телефону или в WhatsApp.'
     );
   }
+  if (!turnstileToken) {
+    throw new Error('Подтвердите проверку безопасности и попробуйте ещё раз.');
+  }
 
   const items = cartItems.map((item) => {
     const qty = Math.round(Number(item.quantity));
@@ -213,12 +217,27 @@ export async function createOrder(
   const requestId = getRequestId(requestKey);
 
   try {
-    const { data, error } = await supabase.rpc('create_order_secure', {
-      ...payload,
-      p_request_id: requestId,
-      p_expected_total: expectedTotal,
-      ...(privacyPolicyVersion === null ? {} : { p_privacy_policy_version: privacyPolicyVersion }),
+    const response = await fetch('/api/create-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        p_request_id: requestId,
+        p_expected_total: expectedTotal,
+        p_privacy_policy_version: privacyPolicyVersion,
+        turnstile_token: turnstileToken,
+      }),
     });
+    const body = await response.json().catch(() => null) as {
+      data?: CreateOrderSecureRow[] | CreateOrderSecureRow;
+      error?: PostgrestErrorLike;
+    } | null;
+    const error = body?.error;
+    const data = body?.data;
+
+    if (!response.ok && !error) {
+      throw new Error('Оформление заказа временно недоступно. Попробуйте позже.');
+    }
 
     if (error?.code === 'AM002') throw new OrderPrivacyChangedError();
 

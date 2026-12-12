@@ -6,6 +6,9 @@ import { createOrder, OrderPrivacyChangedError, OrderTotalChangedError, type Ord
 import { getPromoDiscount, validatePromoCode, type PromoDiscount, type PromoValidationResult } from '../lib/promoCodes';
 import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from '../components/PrivacyConsent';
+import { TurnstileCheck } from '../components/TurnstileCheck';
+
+const SHOWROOM_ADDRESS = 'Душанбе, ул. Рудаки, 22';
 
 interface CheckoutPageProps {
   cartItems: CartItem[];
@@ -38,6 +41,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [personalPromo, setPersonalPromo] = useState<{ key: string; result: PromoValidationResult }>();
   const [submitError, setSubmitError] = useState('');
   const [revisedQuote, setRevisedQuote] = useState<{ key: string; totals: OrderTotals }>();
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
 
   const [formData, setFormData] = useState<OrderDetails>({
     fullName: '',
@@ -67,7 +72,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const personalResult = personalPromo?.key === personalPromoKey ? personalPromo.result : undefined;
   const personalDiscount = personalResult?.status === 'valid' ? personalResult.discount : null;
   const waitingForPromo = shouldVerifyPersonalPromo && !personalResult;
-  const canAcceptPrivacy = !privacyPolicy || acceptedPolicyVersion === privacyPolicy.version;
+  const canAcceptPrivacy = privacyPolicy !== undefined
+    && privacyPolicy !== null
+    && acceptedPolicyVersion === privacyPolicy.version;
 
   const quoteKey = JSON.stringify([
     formData.deliveryMethod, promoCode, promoNeedsPhone ? checkoutPhone : null,
@@ -87,7 +94,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || step !== 3 || orderComplete || waitingForPromo || !canAcceptPrivacy) return;
+    if (submitting || step !== 3 || orderComplete || waitingForPromo || !canAcceptPrivacy || !turnstileToken) return;
 
     setSubmitError('');
     setSubmitting(true);
@@ -97,7 +104,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         ...formData,
         phone: checkoutPhone,
         promoCode: promoCode || undefined,
-      }, grandTotal, privacyPolicy ? acceptedPolicyVersion : null);
+      }, grandTotal, privacyPolicy ? acceptedPolicyVersion : null, turnstileToken);
 
       setOrderId(result.orderId);
       setConfirmedTotal(result.totals.totalAmount);
@@ -121,6 +128,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             'Не удалось оформить заказ. Проверьте соединение с интернетом и попробуйте ещё раз, либо свяжитесь с нами по телефону.';
       setSubmitError(message);
     } finally {
+      setTurnstileToken('');
+      setTurnstileResetSignal((current) => current + 1);
       setSubmitting(false);
     }
   };
@@ -140,7 +149,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </span>
           <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Спасибо за ваш заказ!</h1>
           <p className="text-xs sm:text-sm text-[#7A695D] max-w-md mx-auto leading-relaxed">
-            Мы отправили подтверждение на {formData.email || 'указанный email'}. Наш менеджер свяжется с вами по номеру {formData.phone} для согласования деталей доставки и оплаты.
+            Наш менеджер свяжется с вами по номеру {formData.phone} для согласования деталей получения и оплаты.
           </p>
         </div>
 
@@ -153,7 +162,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </div>
           <div className="flex justify-between text-[#7A695D]">
             <span>Город и адрес:</span>
-            <span className="font-semibold text-[#33261D]">{formData.city}, {formData.address || 'Пункт выдачи'}</span>
+            <span className="font-semibold text-[#33261D]">
+              {formData.deliveryMethod === 'showroom'
+                ? SHOWROOM_ADDRESS
+                : `${formData.city}, ${formData.address || 'Пункт выдачи'}`}
+            </span>
           </div>
           <div className="flex justify-between text-[#7A695D]">
             <span>Способ оплаты:</span>
@@ -350,7 +363,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   {[
                     { id: 'pickup', title: 'Доставка по Таджикистану (пункт выдачи)', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
                     { id: 'courier', title: 'Курьерская доставка до двери', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
-                    { id: 'showroom', title: 'Самовывоз из шоурума (Душанбе, ул. Рудаки, 22)', fee: 'Бесплатно' },
+                    { id: 'showroom', title: `Самовывоз из шоурума (${SHOWROOM_ADDRESS})`, fee: 'Бесплатно' },
                   ].map((method) => (
                     <label
                       key={method.id}
@@ -443,6 +456,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 <div className="pt-4 flex flex-col gap-3">
+                  {privacyPolicy === undefined && <p role="alert" className="text-xs text-red-700">Не удалось загрузить действующую политику. Обновите страницу перед оформлением заказа.</p>}
+                  {privacyPolicy === null && <p role="alert" className="text-xs text-red-700">Политика конфиденциальности пока не опубликована. Оформление заказа временно недоступно.</p>}
                   {privacyPolicy && (
                     <PrivacyConsent policy={privacyPolicy} acceptedVersion={acceptedPolicyVersion}
                       onChange={setAcceptedPolicyVersion} disabled={submitting} />
@@ -451,6 +466,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   {personalResult && personalResult.status !== 'valid' && (
                     <p role="status" className="text-xs">{personalResult.message}</p>
                   )}
+                  <TurnstileCheck onToken={setTurnstileToken} resetSignal={turnstileResetSignal} />
 
                   <div className="flex items-center justify-between gap-3">
                     <button
@@ -464,7 +480,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     </button>
                     <button
                       type="submit"
-                      disabled={submitting || waitingForPromo || !canAcceptPrivacy}
+                      disabled={submitting || waitingForPromo || !canAcceptPrivacy || !turnstileToken}
                       className="flex-1 min-h-[48px] py-3.5 px-6 bg-[#4A3A0B] hover:bg-[#2C2008] active:scale-[0.98] text-white text-xs font-bold uppercase tracking-wider rounded-2xl shadow-md hover:shadow-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {submitting ? (

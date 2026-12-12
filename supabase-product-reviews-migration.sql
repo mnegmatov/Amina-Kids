@@ -76,6 +76,34 @@ alter table public.product_reviews drop constraint if exists product_reviews_rat
 alter table public.product_reviews
   add constraint product_reviews_rating_range check (rating >= 1 and rating <= 5);
 
+create or replace function public.normalize_public_review()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.author := btrim(new.author);
+  new.comment := btrim(new.comment);
+  if new.author is null or length(new.author) not between 1 and 100 then
+    raise exception 'Имя автора должно содержать от 1 до 100 символов' using errcode = '22023';
+  end if;
+  if new.comment is null or length(new.comment) not between 1 and 2000 then
+    raise exception 'Комментарий должен содержать от 1 до 2000 символов' using errcode = '22023';
+  end if;
+  if new.product_id is null or not exists (
+    select 1 from public.products p where p.id = new.product_id
+  ) then
+    raise exception 'Товар для отзыва не найден' using errcode = '22023';
+  end if;
+  new.verified := false;
+  new.status := 'pending';
+  new.review_date := current_date;
+  new.created_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists product_reviews_public_insert_guard on public.product_reviews;
+create trigger product_reviews_public_insert_guard before insert on public.product_reviews
+  for each row execute function public.normalize_public_review();
+revoke all on function public.normalize_public_review() from public, anon, authenticated;
+
 -- ----------------------------------------------------------------------------
 -- STEP 3 — RLS. Enabling RLS on a table that already has it enabled is a
 -- harmless no-op; each policy is dropped and recreated by name so this is
@@ -108,7 +136,8 @@ with check (
   and rating >= 1
   and rating <= 5
   and length(trim(author)) > 0
-  and length(trim(comment)) > 0
+  and length(trim(author)) <= 100
+  and length(trim(comment)) between 1 and 2000
 );
 
 -- Admins can see every review regardless of status, for the moderation queue.

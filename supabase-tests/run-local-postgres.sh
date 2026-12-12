@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Requires PostgreSQL 16 binaries. No Supabase project, credentials or TCP socket.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+pgbin="${AMINA_PG_BIN:-$(pg_config --bindir)}"
+qa="$(mktemp -d /tmp/amina-pg.XXXXXXXX)"
+chmod 700 "$qa"
+trap '"$pgbin/pg_ctl" -D "$qa/data" -m fast stop >/dev/null 2>&1 || true; rm -rf -- "$qa"' EXIT
+unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSWORD PGPASSFILE PGCLIENTENCODING PGSSLMODE
+"$pgbin/initdb" -D "$qa/data" -U amina_qa --encoding=UTF8 --locale=C --auth=trust >/dev/null
+"$pgbin/pg_ctl" -D "$qa/data" -l "$qa/server.log" -o "-h '' -k $qa -c max_connections=12 -c shared_buffers=16MB" -w start
+# Only extension installation is substituted. No notification job is executed.
+sed '/^create extension if not exists /d' supabase-checkout-retries-and-total.sql > "$qa/retries.sql"
+"$pgbin/psql" -X -h "$qa" -U amina_qa -d postgres -v ON_ERROR_STOP=1 \
+  -f supabase-tests/local-baseline.sql -f supabase-tests/local-cron-stub.sql \
+  -f supabase-promo-codes.sql -f supabase-secure-checkout-rpc.sql -f "$qa/retries.sql" \
+  -f supabase-store-upgrades.sql -f supabase-product-reviews-migration.sql \
+  -f supabase-tests/store-upgrades.sql -f supabase-tests/promo-roles.sql \
+  -f supabase-checkout-lockdown.sql -f supabase-tests/lockdown.sql

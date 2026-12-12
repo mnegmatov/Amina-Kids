@@ -1,0 +1,116 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import createOrderHandler from '../../netlify/functions/create-order.mjs';
+
+const config = {
+  TURNSTILE_SECRET: 'test-secret',
+  TURNSTILE_HOSTNAMES: 'aminakids.netlify.app',
+  SUPABASE_URL: 'https://test-project.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+  ORDER_RATE_LIMIT_SECRET: 'test-rate-limit-secret',
+};
+
+function setConfig() {
+  const previous = Object.fromEntries(Object.keys(config).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, config);
+  return () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
+function request(body: unknown, init: RequestInit = {}) {
+  return new Request('https://aminakids.netlify.app/api/create-order', {
+    method: 'POST',
+    headers: {
+      origin: 'https://aminakids.netlify.app',
+      host: 'aminakids.netlify.app',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    ...init,
+  });
+}
+
+describe('Netlify secure checkout boundary', () => {
+  it('rejects non-POST and cross-origin requests before any upstream call', async () => {
+    const get = await createOrderHandler(new Request('https://aminakids.netlify.app/api/create-order'), { ip: '192.0.2.1' });
+    assert.equal(get.status, 405);
+    const crossOrigin = await createOrderHandler(request({ turnstile_token: 'x' }, {
+      headers: { origin: 'https://attacker.example', host: 'aminakids.netlify.app', 'content-type': 'application/json' },
+    }), { ip: '192.0.2.1' });
+    assert.equal(crossOrigin.status, 403);
+  });
+
+  it('requires a valid Turnstile token and stops before calling Supabase on failure', async () => {
+    const restore = setConfig();
+    const oldFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls += 1;
+      return Response.json({ success: false, hostname: 'aminakids.netlify.app', action: 'create_order' });
+    };
+    try {
+      const response = await createOrderHandler(request({ turnstile_token: 'invalid' }), { ip: '192.0.2.2' });
+      assert.equal(response.status, 403);
+      assert.equal(calls, 1);
+    } finally {
+      globalThis.fetch = oldFetch;
+      restore();
+    }
+  });
+
+  it('rate limits before creating an order and never accepts a client supplied total as authority', async () => {
+    const restore = setConfig();
+    const oldFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: string; headers: Headers }> = [];
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      calls.push({ url, body: String(init?.body ?? ''), headers: new Headers(init?.headers) });
+      if (url.includes('siteverify')) return Response.json({ success: true, hostname: 'aminakids.netlify.app', action: 'create_order' });
+      if (url.endsWith('/consume_order_rate_limit')) return Response.json(false);
+      throw new Error('Checkout RPC must not run after rate limit');
+    };
+    try {
+      const response = await createOrderHandler(request({ turnstile_token: 'valid', p_expected_total: 1 }), { ip: '192.0.2.3' });
+      assert.equal(response.status, 429);
+      assert.equal(calls.length, 2);
+      assert.ok(calls[1].url.endsWith('/consume_order_rate_limit'));
+    } finally {
+      globalThis.fetch = oldFetch;
+      restore();
+    }
+  });
+
+  it('passes validated order payload only through the server role and private RPC', async () => {
+    const restore = setConfig();
+    const oldFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: string; headers: Headers }> = [];
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      calls.push({ url, body: String(init?.body ?? ''), headers: new Headers(init?.headers) });
+      if (url.includes('siteverify')) return Response.json({ success: true, hostname: 'aminakids.netlify.app', action: 'create_order' });
+      if (url.endsWith('/consume_order_rate_limit')) return Response.json(true);
+      return Response.json([{ order_id: 'test-order-id', subtotal: 100, discount_amount: 0, delivery_amount: 0, total_amount: 100 }]);
+    };
+    try {
+      const payload = {
+        turnstile_token: 'single-use-token', p_request_id: '2b4a1f3a-53d0-4bca-9b52-03872a9a1271',
+        p_expected_total: 100, p_privacy_policy_version: null, p_items: [],
+      };
+      const response = await createOrderHandler(request(payload), { ip: '192.0.2.4' });
+      assert.equal(response.status, 200);
+      assert.equal(calls.length, 3);
+      const orderCall = calls[2];
+      assert.ok(orderCall.url.endsWith('/rest/v1/rpc/create_order_secure'));
+      assert.equal(orderCall.headers.get('authorization'), 'Bearer test-service-role-key');
+      assert.equal(JSON.parse(orderCall.body).turnstile_token, undefined);
+      assert.equal((await response.json()).data[0].order_id, 'test-order-id');
+    } finally {
+      globalThis.fetch = oldFetch;
+      restore();
+    }
+  });
+});
