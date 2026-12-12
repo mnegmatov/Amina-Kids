@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Product, ProductColor } from '../types';
 import { Heart, ShoppingBag, Check } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { isCatalogIllustration } from '../data/catalogImages';
 import { motion } from 'motion/react';
 
 interface ProductCardProps {
@@ -56,9 +57,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <img
           src={product.images[0]}
           alt={product.name}
-          className="h-full w-full object-cover object-center transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
+          className={`h-full w-full object-center transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03] ${isCatalogIllustration(product.images[0]) ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
           loading="lazy"
         />
+
+        {isCatalogIllustration(product.images[0]) && (
+          <span className="absolute bottom-2 left-2 z-10 rounded-full bg-white/95 px-2 py-1 text-[10px] text-[#615145]">
+            Иллюстрация товара
+          </span>
+        )}
 
         {/* Subtle Gradient Overlay */}
         <div className="absolute inset-0 bg-gradient-to-t from-[#2C2008]/20 via-transparent to-transparent opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200 pointer-events-none" />

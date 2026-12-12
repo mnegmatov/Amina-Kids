@@ -92,7 +92,7 @@ export const Header: React.FC<HeaderProps> = ({
       )
     : [];
 
-  const popularSearches = ['Муслиновое платье', 'Комбинезон', 'Комплект', 'Пеленка', 'Для малышей'];
+  const popularSearches = ['Платье', 'Комбинезон', 'Комплект', 'Пеленка', 'Для малышей'];
 
   const handleProductSearchClick = (product: Product) => {
     onSelectProduct(product);
@@ -518,7 +518,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <div className="bg-[#FAF6F0] p-3 rounded-2xl border border-[#E8E0D5]/70 space-y-2">
                       <div className="flex items-center justify-between px-1">
                         <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#7A695D]">
-                          Категории муслина
+                          Категории
                         </span>
                         <Sparkle className="w-3 h-3 text-[#E2A69B]" />
                       </div>
@@ -623,7 +623,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </a>
 
                     <p className="text-[10px] text-[#7A695D]/80 pt-1 text-center border-t border-[#E8E0D5]/50">
-                      {shopHours} • Душанбе
+                      {shopHours} • Худжанд
                     </p>
                   </div>
                 </motion.aside>

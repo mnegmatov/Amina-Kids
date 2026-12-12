@@ -112,8 +112,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="relative">
             <div className="relative aspect-[4/3] sm:aspect-[16/11] rounded-2xl sm:rounded-3xl overflow-hidden shadow-lg border-2 sm:border-4 border-white bg-[#FAF6F0]">
               <img
-                src="https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?auto=format&fit=crop&q=80&w=1000"
-                alt="AMINA KIDS детская одежда из муслина"
+                src="/editorial/hero.jpg"
+                alt="Детская одежда на вешалках"
                 className="w-full h-full object-cover"
                 loading="eager"
               />
@@ -125,8 +125,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-[#4A3A0B]">Доставка по Таджикистану</h4>
-                <p className="text-[10px] text-[#7A695D]">По Душанбе и регионам</p>
+                <h4 className="text-xs font-bold text-[#4A3A0B]">Доставка по всему Таджикистану</h4>
+                <p className="text-[10px] text-[#7A695D]">Самовывоз в Худжанде</p>
               </div>
             </div>
           </div>
@@ -165,9 +165,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                 loading="lazy"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex flex-col justify-end p-3.5 sm:p-5 text-white">
-                <span className="inline-flex px-2 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-[10px] text-white font-semibold uppercase tracking-wider w-fit mb-1">
-                  Муслин 100%
-                </span>
                 <h3 className="text-base sm:text-xl font-bold font-serif mb-0.5 group-hover:text-[#F8EBE8] transition-colors leading-tight">
                   {cat.title}
                 </h3>
@@ -300,7 +297,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
               <h3 className="font-bold text-sm text-[#4A3A0B]">Быстрая доставка</h3>
               <p className="text-xs text-[#7A695D] leading-relaxed">
-                Курьерская доставка до двери по Душанбе и отправка во все регионы Таджикистана.
+                Доставляем по всему Таджикистану. Самовывоз из магазина доступен только в Худжанде.
               </p>
             </div>
 

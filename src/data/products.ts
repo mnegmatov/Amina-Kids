@@ -1,4 +1,5 @@
 import { Product } from '../types';
+import { MORNING_SET_ILLUSTRATION } from './catalogImages';
 
 export const PRODUCTS: Product[] = [
   {
@@ -19,11 +20,7 @@ export const PRODUCTS: Product[] = [
       { name: 'Шалфей', hex: '#9CAF88' },
     ],
     sizes: ['86', '92', '98', '104', '110'],
-    images: [
-      'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&q=80&w=800',
-    ],
+    images: [MORNING_SET_ILLUSTRATION],
     description:
       'Комплект из двух предметов из хлопкового муслина. В набор входят блуза с кокеткой и шорты с мягкой резинкой.',
     composition: '100% хлопковый муслин',
@@ -255,25 +252,25 @@ export const CATEGORIES_INFO = [
   {
     id: 'girls',
     title: 'Девочкам',
-    subtitle: 'Платья, муслиновые комплекты, юбки и уютный трикотаж',
-    image: 'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?auto=format&fit=crop&q=80&w=600',
+    subtitle: 'Платья, комплекты, юбки и уютный трикотаж',
+    image: '/editorial/girls.jpg',
   },
   {
     id: 'boys',
     title: 'Мальчикам',
     subtitle: 'Удобные джоггеры, свитшоты, футболки и костюмы',
-    image: 'https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?auto=format&fit=crop&q=80&w=600',
+    image: '/editorial/boys.jpg',
   },
   {
     id: 'babies',
     title: 'Малышам (0-24 мес)',
     subtitle: 'Нежнейшие боди, комбинезоны, слипы и чепчики',
-    image: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&q=80&w=600',
+    image: '/editorial/babies.jpg',
   },
   {
     id: 'accessories',
     title: 'Аксессуары',
     subtitle: 'Панамки, носочки, пинетки, слюнявчики и повязки',
-    image: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&q=80&w=600',
+    image: '/editorial/accessories.jpg',
   },
 ];

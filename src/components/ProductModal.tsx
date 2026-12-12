@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Product, ProductColor } from '../types';
 import { X, Heart, ShoppingBag, ShieldCheck, Truck, Ruler, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { isCatalogIllustration } from '../data/catalogImages';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -117,8 +118,14 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <img
               src={product.images[activeImageIndex]}
               alt={product.name}
-              className="w-full h-full object-cover object-center"
+              className={`w-full h-full object-center ${isCatalogIllustration(product.images[activeImageIndex]) ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
             />
+
+            {isCatalogIllustration(product.images[activeImageIndex]) && (
+              <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1 text-xs text-[#615145]">
+                Иллюстрация товара
+              </span>
+            )}
 
             {product.images.length > 1 && (
               <>

@@ -271,6 +271,10 @@ begin
     raise exception 'Укажите город' using errcode = '22023';
   end if;
 
+  if p_delivery_method = 'showroom' and trim(p_city) <> 'Худжанд' then
+    raise exception 'Самовывоз из магазина доступен только в Худжанде' using errcode = '22023';
+  end if;
+
   -- Recompute subtotal from authoritative `products.price`, validate variant existence,
   -- lock the variant row to protect against race conditions, check available stock,
   -- and decrement `product_variants.stock_quantity`.

@@ -2,7 +2,8 @@ import React, { useEffect, useState, useRef } from 'react';
 import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { CATEGORIES_INFO } from '../data/products';
-import { Star, Heart, ShoppingBag, ShieldCheck, Truck, Ruler, Check, ChevronRight, MessageSquare, AlertCircle, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
+import { isCatalogIllustration } from '../data/catalogImages';
+import { Star, Heart, ShoppingBag, MapPin, Truck, Ruler, Check, ChevronRight, MessageSquare, AlertCircle, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { fetchApprovedReviews, submitReview } from '../lib/reviews';
 import { AnimatePresence, motion } from 'motion/react';
@@ -222,9 +223,15 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <img
               src={product.images[activeImageIndex]}
               alt={product.name}
-              className="w-full h-full object-cover transition-opacity duration-300"
+              className={`w-full h-full transition-opacity duration-300 ${isCatalogIllustration(product.images[activeImageIndex]) ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
               loading="eager"
             />
+
+            {isCatalogIllustration(product.images[activeImageIndex]) && (
+              <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1 text-xs text-[#615145]">
+                Иллюстрация товара
+              </span>
+            )}
 
             {/* Badges */}
             <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 z-10 pointer-events-none">
@@ -509,12 +516,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           {/* Guarantee info */}
           <div className="grid grid-cols-2 gap-3 p-3.5 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] text-xs text-[#4A3A0B]">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-              <span className="font-semibold text-[11px] sm:text-xs">Хлопковый муслин</span>
+              <MapPin className="w-4 h-4 text-[#E2A69B] shrink-0" />
+              <span className="font-semibold text-[11px] sm:text-xs">Самовывоз в Худжанде</span>
             </div>
             <div className="flex items-center gap-2">
               <Truck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-              <span className="font-semibold text-[11px] sm:text-xs">Доставка по Таджикистану</span>
+              <span className="font-semibold text-[11px] sm:text-xs">Доставка по всему Таджикистану</span>
             </div>
           </div>
         </div>

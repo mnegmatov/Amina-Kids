@@ -35,6 +35,16 @@ function request(body: unknown, init: RequestInit = {}) {
 }
 
 describe('Netlify secure checkout boundary', () => {
+  it('restricts store pickup to Khujand', async () => {
+    const response = await createOrderHandler(request({
+      turnstile_token: 'test-token',
+      p_delivery_method: 'showroom',
+      p_city: 'Душанбе',
+    }), { ip: '192.0.2.1' });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /в Худжанде/);
+  });
+
   it('rejects non-POST and cross-origin requests before any upstream call', async () => {
     const get = await createOrderHandler(new Request('https://aminakids.netlify.app/api/create-order'), { ip: '192.0.2.1' });
     assert.equal(get.status, 405);
@@ -99,6 +109,7 @@ describe('Netlify secure checkout boundary', () => {
       const payload = {
         turnstile_token: 'single-use-token', p_request_id: '2b4a1f3a-53d0-4bca-9b52-03872a9a1271',
         p_expected_total: 100, p_privacy_policy_version: null, p_items: [],
+        p_delivery_method: 'showroom', p_city: 'Худжанд',
       };
       const response = await createOrderHandler(request(payload), { ip: '192.0.2.4' });
       assert.equal(response.status, 200);
@@ -107,6 +118,7 @@ describe('Netlify secure checkout boundary', () => {
       assert.ok(orderCall.url.endsWith('/rest/v1/rpc/create_order_secure'));
       assert.equal(orderCall.headers.get('authorization'), 'Bearer test-service-role-key');
       assert.equal(JSON.parse(orderCall.body).turnstile_token, undefined);
+      assert.equal(JSON.parse(orderCall.body).p_city, 'Худжанд');
       assert.equal((await response.json()).data[0].order_id, 'test-order-id');
     } finally {
       globalThis.fetch = oldFetch;

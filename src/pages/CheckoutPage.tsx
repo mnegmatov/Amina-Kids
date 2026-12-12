@@ -8,7 +8,7 @@ import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from '../components/PrivacyConsent';
 import { TurnstileCheck } from '../components/TurnstileCheck';
 
-const SHOWROOM_ADDRESS = 'Душанбе, ул. Рудаки, 22';
+const SHOWROOM_CITY = 'Худжанд';
 
 interface CheckoutPageProps {
   cartItems: CartItem[];
@@ -48,7 +48,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     fullName: '',
     phone: '',
     email: '',
-    city: 'Душанбе',
+    city: '',
     deliveryMethod: 'courier',
     address: '',
     paymentMethod: 'card',
@@ -103,6 +103,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const result = await createOrder(cartItems, {
         ...formData,
         phone: checkoutPhone,
+        city: formData.deliveryMethod === 'showroom' ? SHOWROOM_CITY : formData.city.trim(),
+        address: formData.deliveryMethod === 'showroom' ? '' : formData.address.trim(),
         promoCode: promoCode || undefined,
       }, grandTotal, privacyPolicy ? acceptedPolicyVersion : null, turnstileToken);
 
@@ -161,11 +163,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             <span className="font-semibold text-[#33261D]">{formData.fullName}</span>
           </div>
           <div className="flex justify-between text-[#7A695D]">
-            <span>Город и адрес:</span>
+            <span>{formData.deliveryMethod === 'showroom' ? 'Самовывоз:' : 'Место доставки:'}</span>
             <span className="font-semibold text-[#33261D]">
               {formData.deliveryMethod === 'showroom'
-                ? SHOWROOM_ADDRESS
-                : `${formData.city}, ${formData.address || 'Пункт выдачи'}`}
+                ? 'Худжанд. Адрес и время уточнит менеджер.'
+                : [formData.city.trim(), formData.address.trim() || 'Пункт выдачи'].join(', ')}
             </span>
           </div>
           <div className="flex justify-between text-[#7A695D]">
@@ -360,11 +362,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </h3>
 
                 <div className="space-y-3">
-                  {[
-                    { id: 'pickup', title: 'Доставка по Таджикистану (пункт выдачи)', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
+                  {([
+                    { id: 'pickup', title: 'Доставка по всему Таджикистану (пункт выдачи)', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
                     { id: 'courier', title: 'Курьерская доставка до двери', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
-                    { id: 'showroom', title: `Самовывоз из шоурума (${SHOWROOM_ADDRESS})`, fee: 'Бесплатно' },
-                  ].map((method) => (
+                    { id: 'showroom', title: `Самовывоз из магазина — только ${SHOWROOM_CITY}`, fee: 'Бесплатно' },
+                  ] as const).map((method) => (
                     <label
                       key={method.id}
                       className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all ${
@@ -378,7 +380,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           type="radio"
                           name="deliveryMethod"
                           checked={formData.deliveryMethod === method.id}
-                          onChange={() => setFormData({ ...formData, deliveryMethod: method.id as any })}
+                          onChange={() => setFormData({ ...formData, deliveryMethod: method.id })}
                           className="w-4 h-4 accent-[#E2A69B] cursor-pointer"
                         />
                         <div>
@@ -390,17 +392,34 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   ))}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[#33261D] mb-1.5">Город и точный адрес</label>
-                  <input
-                    type="text"
-                    autoComplete="street-address"
-                    placeholder="г. Душанбе, ул. Рудаки, д. 12, кв. 34"
-                    value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    className="w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
-                  />
-                </div>
+                {formData.deliveryMethod === 'showroom' ? (
+                  <p className="text-xs text-[#7A695D]">Адрес магазина и время самовывоза уточнит менеджер.</p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-xs font-semibold text-[#33261D]">
+                      Город или населённый пункт
+                      <input
+                        type="text"
+                        autoComplete="address-level2"
+                        placeholder="Например, Истаравшан"
+                        value={formData.city}
+                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                        className="mt-1.5 w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-[#33261D]">
+                      {formData.deliveryMethod === 'courier' ? 'Адрес доставки' : 'Пункт выдачи (необязательно)'}
+                      <input
+                        type="text"
+                        autoComplete={formData.deliveryMethod === 'courier' ? 'street-address' : undefined}
+                        placeholder={formData.deliveryMethod === 'courier' ? 'Улица, дом, квартира' : 'Укажите, если уже выбрали'}
+                        value={formData.address}
+                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                        className="mt-1.5 w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
+                      />
+                    </label>
+                  </div>
+                )}
 
                 <div className="pt-4 flex items-center justify-between gap-3">
                   <button
@@ -414,6 +433,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setStep(3)}
+                    disabled={formData.deliveryMethod !== 'showroom' && (!formData.city.trim()
+                      || (formData.deliveryMethod === 'courier' && !formData.address.trim()))}
                     className="min-h-[48px] px-6 py-2.5 bg-[#E2A69B] text-white text-xs font-bold uppercase tracking-wider rounded-2xl hover:bg-[#C88B80] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-1.5"
                   >
                     <span>Далее к оплате</span>

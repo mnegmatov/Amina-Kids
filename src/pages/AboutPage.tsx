@@ -18,11 +18,11 @@ export const AboutPage: React.FC = () => {
         <div className="space-y-4">
           <h2 className="text-2xl font-serif font-bold text-[#4A3A0B]">Наша философия — Нежность & Качество</h2>
           <p className="text-xs text-[#7A695D] leading-relaxed">
-            Каждая модель AMINA KIDS создается с мысли о комфорте ребенка во время активных игр и отдыха. Мы отказались от грубых синтетических тканей, плотных колючих швов и неудобных замков.
+            Подбираем детскую одежду для игр, прогулок и отдыха. Состав и особенности каждой модели указаны в карточке товара.
           </p>
           <div className="space-y-2 text-xs text-[#33261D] font-semibold">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#E2A69B]" /> 100% двухслойный хлопковый муслин
+              <Sparkles className="w-4 h-4 text-[#E2A69B]" /> Одежда на каждый день
             </div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#E2A69B]" /> Внимание к деталям и удобству
@@ -35,8 +35,8 @@ export const AboutPage: React.FC = () => {
 
         <div className="aspect-[4/3] rounded-2xl overflow-hidden shadow-lg border-2 border-white">
           <img
-            src="https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&q=80&w=800"
-            alt="AMINA KIDS производство"
+            src="/editorial/about.jpg"
+            alt="Детскую одежду складывают на столе"
             className="w-full h-full object-cover"
           />
         </div>
