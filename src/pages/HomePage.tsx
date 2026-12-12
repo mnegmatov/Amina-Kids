@@ -47,7 +47,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </h1>
 
             <p className="text-xs sm:text-base text-[#7A695D] max-w-lg leading-relaxed">
-              100% натуральный двухслойный хлопковый муслин. Не раздражает нежную кожу, дышит в жару и согревает в прохладу с первых дней жизни.
+              Детская одежда из хлопка для повседневных прогулок, игр и отдыха.
             </p>
 
             {/* CTAs */}
@@ -95,7 +95,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="pt-4 sm:pt-5 border-t border-[#E8E0D5]/70 grid grid-cols-3 gap-2 sm:gap-4 text-[10px] sm:text-[11px] text-[#4A3A0B] font-semibold">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-                <span>100% Эко-муслин</span>
+                <span>Хлопковые ткани</span>
               </div>
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Truck className="w-4 h-4 text-[#E2A69B] shrink-0" />
@@ -285,9 +285,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] border border-[#E2A69B]/30">
                 <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-              <h3 className="font-bold text-sm text-[#4A3A0B]">Органический хлопок</h3>
+              <h3 className="font-bold text-sm text-[#4A3A0B]">Хлопковые ткани</h3>
               <p className="text-xs text-[#7A695D] leading-relaxed">
-                Только гипоаллергенный хлопковый муслин с международными эко-сертификатами.
+                Материал и состав указаны в карточке каждой модели.
               </p>
             </div>
 

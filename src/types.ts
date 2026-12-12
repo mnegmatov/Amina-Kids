@@ -32,7 +32,7 @@ export interface Product {
   sizes: string[];
   images: string[];
   description: string;
-  composition: string; // e.g. "100% Органический хлопок"
+  composition: string; // e.g. "100% хлопок"
   care: string; // e.g. "Машинная стирка 30°C, деликатный режим"
   gender: Gender;
   ageGroup: AgeGroup;

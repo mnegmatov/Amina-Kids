@@ -33,7 +33,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </span>
             </div>
             <p className="text-xs text-[#F7F1E5]/80 leading-relaxed max-w-sm">
-              Интернет-магазин премиальной детской одежды. 100% натуральный двухслойный муслин, сертифицированный эко-хлопок и гипоаллергенный крой.
+              Интернет-магазин детской одежды AMINA KIDS.
             </p>
           </div>
 

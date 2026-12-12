@@ -9,7 +9,7 @@ export const AboutPage: React.FC = () => {
         <span className="text-xs font-bold uppercase tracking-widest text-[#E2A69B]">О бренде</span>
         <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#4A3A0B]">История AMINA KIDS</h1>
         <p className="text-xs sm:text-sm text-[#7A695D] leading-relaxed">
-          Бренд основан мамой, которая искала для своего ребенка исключительно мягкую, дышащую и нежную одежду из чистого гипоаллергенного хлопкового муслина.
+          AMINA KIDS — детская одежда для повседневной жизни, прогулок и отдыха.
         </p>
       </div>
 
@@ -25,10 +25,10 @@ export const AboutPage: React.FC = () => {
               <Sparkles className="w-4 h-4 text-[#E2A69B]" /> 100% двухслойный хлопковый муслин
             </div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#E2A69B]" /> Безопасные европейские эко-красители
+              <ShieldCheck className="w-4 h-4 text-[#E2A69B]" /> Внимание к деталям и удобству
             </div>
             <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-[#E2A69B]" /> Сертифицировано для детей 0+
+              <Award className="w-4 h-4 text-[#E2A69B]" /> Размеры для детей разных возрастов
             </div>
           </div>
         </div>

@@ -151,7 +151,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             Коллекция одежды AMINA KIDS
           </h1>
           <p className="text-xs sm:text-sm text-[#7A695D] mt-1">
-            Найдено <strong className="text-[#4A3A0B] font-bold">{filteredProducts.length}</strong> моделей из премиального муслина
+            Найдено <strong className="text-[#4A3A0B] font-bold">{filteredProducts.length}</strong> товаров
           </p>
         </div>
 
@@ -315,7 +315,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           {/* Quote Block */}
           <div className="mt-1 p-3.5 bg-[#FAF6F0] rounded-xl border border-[#E8E0D5]">
             <p className="text-[11px] leading-relaxed italic text-center text-[#7A695D]">
-              «100% хлопковый муслин — мягкость и забота о коже с первых дней жизни.»
+              «Одежда для прогулок, игр и отдыха.»
             </p>
           </div>
         </aside>

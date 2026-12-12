@@ -341,7 +341,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <div className="flex items-center justify-around pt-1 text-[11px] text-[#7A695D]">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-[#E2A69B]" />
-                <span>100% Гипоаллергенно</span>
+                <span>Состав указан в карточке</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Truck className="w-4 h-4 text-[#E2A69B]" />

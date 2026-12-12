@@ -184,9 +184,6 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-lg sm:text-2xl font-serif tracking-widest text-[#4A3A0B] font-bold uppercase leading-none">
                 Amina <span className="text-[#E2A69B]">Kids</span>
               </span>
-              <span className="text-[9px] uppercase tracking-[0.2em] text-[#7A695D] font-semibold mt-1">
-                Премиальный муслин
-              </span>
             </div>
           </div>
 
@@ -467,9 +464,6 @@ export const Header: React.FC<HeaderProps> = ({
                       <div className="flex flex-col">
                         <span className="font-serif font-bold text-sm tracking-wider text-[#4A3A0B] uppercase leading-tight">
                           Amina <span className="text-[#E2A69B]">Kids</span>
-                        </span>
-                        <span className="text-[9px] uppercase tracking-widest text-[#7A695D] font-semibold">
-                          Премиальный муслин
                         </span>
                       </div>
                     </div>

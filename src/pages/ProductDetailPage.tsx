@@ -504,7 +504,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <div className="grid grid-cols-2 gap-3 p-3.5 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] text-xs text-[#4A3A0B]">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-              <span className="font-semibold text-[11px] sm:text-xs">100% Премиальный муслин</span>
+              <span className="font-semibold text-[11px] sm:text-xs">Хлопковый муслин</span>
             </div>
             <div className="flex items-center gap-2">
               <Truck className="w-4 h-4 text-[#E2A69B] shrink-0" />
@@ -542,7 +542,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div key="desc" className="space-y-4 max-w-2xl animate-fade-in">
               <p className="text-xs sm:text-sm text-[#4A3A0B] leading-relaxed">{product.description}</p>
               <p className="text-xs text-[#7A695D]">
-                Каждое изделие AMINA KIDS проходит строгий контроль качества швов, фурнитуры и гипоаллергенности красителей.
+                В карточке товара указаны состав изделия и рекомендации по уходу.
               </p>
             </div>
           )}
