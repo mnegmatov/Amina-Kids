@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Product, ProductColor } from '../types';
-import { X, Star, Heart, ShoppingBag, ShieldCheck, Truck, Ruler, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Heart, ShoppingBag, ShieldCheck, Truck, Ruler, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { AnimatePresence, motion } from 'motion/react';
@@ -176,16 +176,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         {/* Details Section */}
         <div className="w-full md:w-1/2 p-4 sm:p-6 overflow-y-auto flex flex-col justify-between space-y-5">
           <div>
-            {/* Category & Rating */}
-            <div className="flex items-center justify-between text-xs text-[#7A695D] mb-2">
+            {/* Category */}
+            <div className="mb-2 text-xs text-[#7A695D]">
               <span className="font-bold uppercase tracking-wider text-[11px] text-[#E2A69B] bg-[#F8EBE8] px-2.5 py-0.5 rounded-full border border-[#E2A69B]/30">
                 {product.subcategory}
               </span>
-              <div className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4A3A0B] bg-[#FAF6F0] px-2.5 py-0.5 rounded-full border border-[#E8E0D5]/60">
-                <Star className="w-3.5 h-3.5 fill-[#E2A69B] text-[#E2A69B]" />
-                <span>{product.rating}</span>
-                <span className="text-[#7A695D] font-normal">({product.reviewsCount})</span>
-              </div>
             </div>
 
             {/* Title */}

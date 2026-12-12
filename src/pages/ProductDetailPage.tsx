@@ -124,6 +124,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   useEffect(() => {
     let cancelled = false;
     setReviewsLoading(true);
+    setReviewsList([]);
     fetchApprovedReviews(product.id)
       .then((reviews) => {
         if (!cancelled) setReviewsList(reviews);
@@ -174,6 +175,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const similarProducts = allProducts
     .filter((p) => p.category === product.category && p.id !== product.id)
     .slice(0, 4);
+  const averageReviewRating = reviewsList.length > 0
+    ? (reviewsList.reduce((total, review) => total + review.rating, 0) / reviewsList.length).toFixed(1)
+    : null;
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-8 sm:space-y-12 pb-28 sm:pb-20 lg:pb-10">
@@ -325,11 +329,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <span className="font-bold text-[#E2A69B] uppercase tracking-wider text-[11px]">
                 {product.subcategory}
               </span>
-              <div className="flex items-center gap-1 font-semibold text-[#4A3A0B]">
-                <Star className="w-4 h-4 fill-[#E2A69B] text-[#E2A69B]" />
-                <span>{product.rating}</span>
-                <span className="text-[#7A695D] font-normal">({reviewsList.length} отзывов)</span>
-              </div>
+              {!reviewsLoading && averageReviewRating && (
+                <div className="flex items-center gap-1 font-semibold text-[#4A3A0B]">
+                  <Star className="w-4 h-4 fill-[#E2A69B] text-[#E2A69B]" />
+                  <span>{averageReviewRating}</span>
+                  <span className="text-[#7A695D] font-normal">({reviewsList.length} отзывов)</span>
+                </div>
+              )}
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B] leading-tight">

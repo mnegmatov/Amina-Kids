@@ -36,7 +36,6 @@ export interface Product {
   care: string; // e.g. "Машинная стирка 30°C, деликатный режим"
   gender: Gender;
   ageGroup: AgeGroup;
-  reviews?: ProductReview[];
   inStock: boolean;
 }
 

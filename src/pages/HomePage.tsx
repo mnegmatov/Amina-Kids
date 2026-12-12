@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Product, ProductCategory, ProductColor } from '../types';
 import { CATEGORIES_INFO } from '../data/products';
 import { ProductCard } from '../components/ProductCard';
-import { Sparkles, ArrowRight, ShieldCheck, Heart, Truck, RefreshCw, Star, CheckCircle } from 'lucide-react';
+import { Sparkles, ArrowRight, ShieldCheck, Heart, Truck, RefreshCw } from 'lucide-react';
 
 interface HomePageProps {
   products: Product[];
@@ -122,18 +122,11 @@ export const HomePage: React.FC<HomePageProps> = ({
             {/* Floating Card Overlay */}
             <div className="absolute -bottom-3 sm:-bottom-5 -left-1 sm:-left-5 flex items-center gap-3 p-3 sm:p-4 bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-[#E8E0D5] max-w-xs animate-fade-in">
               <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] shrink-0">
-                <Heart className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
+                <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-[#4A3A0B]">Более 5 000 мам доверяют нам</h4>
-                <div className="flex items-center gap-1 text-[10px] text-[#7A695D]">
-                  <div className="flex text-[#E2A69B]">
-                    {[...Array(5)].map((_, i) => (
-                      <Star key={i} className="w-3 h-3 fill-current" />
-                    ))}
-                  </div>
-                  <span>4.9 из 5 звезд</span>
-                </div>
+                <h4 className="text-xs font-bold text-[#4A3A0B]">Доставка по Таджикистану</h4>
+                <p className="text-[10px] text-[#7A695D]">По Душанбе и регионам</p>
               </div>
             </div>
           </div>
@@ -324,66 +317,6 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* Customer Testimonials */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10 space-y-1.5">
-          <span className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#E2A69B]">Отзывы родителей</span>
-          <h2 className="text-xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Что говорят о нас мамы</h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
-          <div className="p-5 sm:p-6 bg-white rounded-2xl sm:rounded-3xl border border-[#E8E0D5]/80 shadow-[0_2px_10px_rgba(74,58,11,0.03)] space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-            <div className="flex items-center gap-1 text-[#E2A69B]">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="w-4 h-4 fill-current" />
-              ))}
-            </div>
-            <p className="text-xs text-[#4A3A0B] leading-relaxed italic">
-              «Заказывала муслиновый комплект на лето. Качество выше всех похвал! После 10 стирок ткань осталась такой же мягкой и яркой.»
-            </p>
-            <div className="flex items-center gap-2 pt-2 border-t border-[#E8E0D5]/60 text-xs">
-              <span className="font-bold text-[#4A3A0B]">Ольга С.</span>
-              <span className="text-emerald-600 font-medium flex items-center gap-1 text-[11px]">
-                <CheckCircle className="w-3.5 h-3.5" /> Проверенный покупатель
-              </span>
-            </div>
-          </div>
-
-          <div className="p-5 sm:p-6 bg-white rounded-2xl sm:rounded-3xl border border-[#E8E0D5]/80 shadow-[0_2px_10px_rgba(74,58,11,0.03)] space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-            <div className="flex items-center gap-1 text-[#E2A69B]">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="w-4 h-4 fill-current" />
-              ))}
-            </div>
-            <p className="text-xs text-[#4A3A0B] leading-relaxed italic">
-              «Вязаный комбинезон с ушками — это просто любовь! Брали на выписку, теперь носим каждый день на прогулки.»
-            </p>
-            <div className="flex items-center gap-2 pt-2 border-t border-[#E8E0D5]/60 text-xs">
-              <span className="font-bold text-[#4A3A0B]">Виктория В.</span>
-              <span className="text-emerald-600 font-medium flex items-center gap-1 text-[11px]">
-                <CheckCircle className="w-3.5 h-3.5" /> Проверенный покупатель
-              </span>
-            </div>
-          </div>
-
-          <div className="p-5 sm:p-6 bg-white rounded-2xl sm:rounded-3xl border border-[#E8E0D5]/80 shadow-[0_2px_10px_rgba(74,58,11,0.03)] space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-            <div className="flex items-center gap-1 text-[#E2A69B]">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="w-4 h-4 fill-current" />
-              ))}
-            </div>
-            <p className="text-xs text-[#4A3A0B] leading-relaxed italic">
-              «Очень быстрая доставка! Все пришло в красивой подарочной упаковке. Очень приятно дарить подругам.»
-            </p>
-            <div className="flex items-center gap-2 pt-2 border-t border-[#E8E0D5]/60 text-xs">
-              <span className="font-bold text-[#4A3A0B]">Наталья М.</span>
-              <span className="text-emerald-600 font-medium flex items-center gap-1 text-[11px]">
-                <CheckCircle className="w-3.5 h-3.5" /> Проверенный покупатель
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
     </div>
   );
 };

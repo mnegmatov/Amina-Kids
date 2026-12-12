@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Product, ProductColor } from '../types';
-import { Heart, Star, ShoppingBag, Check } from 'lucide-react';
+import { Heart, ShoppingBag, Check } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { motion } from 'motion/react';
 
@@ -136,13 +136,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       {/* Info Container */}
       <div className="flex flex-col flex-1 justify-between px-0.5">
         <div>
-          {/* Subcategory & Rating */}
-          <div className="flex items-center justify-between text-[11px] text-[#7A695D] mb-1">
-            <span className="truncate pr-1 uppercase tracking-wider font-semibold text-[10px] text-[#7A695D]">{product.subcategory}</span>
-            <div className="inline-flex items-center gap-1 text-[10px] text-[#4A3A0B] font-bold bg-[#FAF6F0] px-2 py-0.5 rounded-full border border-[#E8E0D5]/60 shrink-0">
-              <Star className="w-3 h-3 fill-[#E2A69B] text-[#E2A69B]" />
-              <span>{product.rating}</span>
-            </div>
+          {/* Subcategory */}
+          <div className="mb-1 text-[11px] text-[#7A695D]">
+            <span className="truncate uppercase tracking-wider font-semibold text-[10px]">{product.subcategory}</span>
           </div>
 
           {/* Title */}
