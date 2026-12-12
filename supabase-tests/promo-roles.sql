@@ -19,7 +19,10 @@ $$;
 select set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-000000000001', true);
 do $$
 begin
-  insert into public.promo_codes (code, discount_percentage) values ('QA-CRUD', 10);
+  -- The create form submits the full record, even for an ordinary percent code.
+  insert into public.promo_codes
+    (code, discount_percentage, fixed_amount, minimum_subtotal, assigned_phone, is_active, usage_limit, expires_at)
+  values ('QA-CRUD', 10, null, 0, null, true, null, null);
   update public.promo_codes set discount_percentage = null, fixed_amount = 10,
     expires_at = now() + interval '1 day' where code = 'QA-CRUD';
   if not (select is_valid from public.validate_promo_code('QA-CRUD', null)) then

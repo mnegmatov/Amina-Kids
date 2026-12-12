@@ -6,7 +6,7 @@ export function ContactsPage() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
       <div className="text-center space-y-2">
         <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Контакты и Шоурум</h1>
-        <p className="text-xs text-[#7A695D]">Будем рады видеть вас в нашем уютном флагманском пространстве в Душанбе</p>
+        <p className="text-xs text-[#7A695D]">Основной магазин AMINA KIDS находится в Худжанде. Доставляем по всему Таджикистану.</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
@@ -19,7 +19,7 @@ export function ContactsPage() {
               <MapPin className="w-5 h-5 text-[#E2A69B] shrink-0 mt-0.5" />
               <div>
                 <strong className="block text-[#4A3A0B]">Адрес шоурума:</strong>
-                <p className="text-[#7A695D]">г. Душанбе, ул. Рудаки, д. 22</p>
+                <p className="text-[#7A695D]">Худжанд. Адрес и время самовывоза уточнит менеджер.</p>
               </div>
             </div>
 

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { getCatalogImages } from '../data/catalogImages';
 import { AgeGroup, Gender, Product, ProductCategory, ProductColor } from '../types';
 
 /**
@@ -39,9 +40,6 @@ interface SupabaseVariantRow {
 export const VALID_CATEGORIES: ProductCategory[] = ['girls', 'boys', 'babies', 'accessories'];
 export const VALID_GENDERS: Gender[] = ['girl', 'boy', 'unisex', 'baby'];
 export const VALID_AGE_GROUPS: AgeGroup[] = ['0-2', '2-5', '6-10'];
-
-const FALLBACK_IMAGE =
-  'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?auto=format&fit=crop&q=80&w=800';
 
 function toNumber(value: number | string | null | undefined, fallback = 0): number {
   if (value === null || value === undefined) return fallback;
@@ -111,7 +109,7 @@ export function mapSupabaseProductToProduct(
     isHit: row.is_hit ?? false,
     colors,
     sizes: sizeList,
-    images: images.length > 0 ? images : [FALLBACK_IMAGE],
+    images: getCatalogImages(row.id, row.name, images),
     description: row.description ?? '',
     composition: row.composition ?? '',
     care: row.care ?? '',

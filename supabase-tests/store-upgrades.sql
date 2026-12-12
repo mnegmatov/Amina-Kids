@@ -53,8 +53,19 @@ begin
     raise exception 'Promo preview does not match the legacy or personal rules';
   end if;
 
+  begin
+    perform * from public.create_order_secure(
+      'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items
+    );
+    raise exception 'Store pickup outside Khujand was accepted';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'Самовывоз из магазина доступен только в Худжанде' then
+      raise;
+    end if;
+  end;
+
   select * into strict v_previous from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_percent, v_items
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_percent, v_items
   );
   if v_previous.total_amount is distinct from 108.50 then
     raise exception 'Legacy percentage checkout changed';
@@ -62,7 +73,7 @@ begin
   update public.orders set status = 'cancelled' where id = v_previous.order_id;
 
   select * into strict v_previous from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_minimum, v_items
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_minimum, v_items
   );
   if v_previous.total_amount is distinct from 120.50
     or (select usage_count from public.promo_codes where code = v_minimum) <> 0 then
@@ -72,14 +83,14 @@ begin
 
   begin
     perform * from public.create_order_secure(
-      'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, v_new_request, 120.50, null
+      'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, v_new_request, 120.50, null
     );
     raise exception 'Order accepted without a published privacy policy';
   exception when sqlstate 'AM002' then null;
   end;
 
   select * into strict v_previous from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50
   );
   update public.orders set status = 'cancelled' where id = v_previous.order_id;
 
@@ -91,7 +102,7 @@ begin
 
   begin
     perform * from public.create_order_secure(
-      'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25
+      'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25
     );
     raise exception 'Order accepted without privacy consent';
   exception when sqlstate 'AM002' then null;
@@ -99,7 +110,7 @@ begin
 
   begin
     perform * from public.create_order_secure(
-      'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25, 'obsolete'
+      'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25, 'obsolete'
     );
     raise exception 'Order accepted an obsolete consent version';
   exception when sqlstate 'AM002' then null;
@@ -107,7 +118,7 @@ begin
 
   begin
     perform * from public.create_order_secure(
-      'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 120.50, v_policy
+      'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 120.50, v_policy
     );
     raise exception 'Order was created without confirming the revised total';
   exception when sqlstate 'AM001' then null;
@@ -119,10 +130,10 @@ begin
   end if;
 
   select * into strict v_order from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25, v_policy
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25, v_policy
   );
   select * into strict v_replay from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, v_fixed, v_items, v_new_request, 95.25
   );
 
   if v_order.order_id is distinct from v_replay.order_id
@@ -161,11 +172,11 @@ begin
   end;
 
   select * into strict v_order from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
   );
   update public.orders set created_at = now() - interval '25 hours' where id = v_order.order_id;
   select * into strict v_previous from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
   );
   update public.orders set created_at = now() - interval '25 hours', status = 'confirmed'
   where id = v_previous.order_id;
@@ -184,7 +195,7 @@ begin
   update public.orders set status = 'cancelled' where id = v_previous.order_id;
 
   select * into strict v_order from public.create_order_secure(
-    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
   );
   update public.orders set status = 'shipped' where id = v_order.order_id;
   begin

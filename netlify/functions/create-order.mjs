@@ -54,6 +54,11 @@ export default async (request, context) => {
     return json({ message: 'Security check required' }, 403);
   }
 
+  if (input.p_delivery_method === 'showroom'
+    && (typeof input.p_city !== 'string' || input.p_city.trim() !== 'Худжанд')) {
+    return json({ message: 'Самовывоз из магазина доступен только в Худжанде.' }, 400);
+  }
+
   const secret = process.env.TURNSTILE_SECRET;
   const expectedHostnames = new Set((process.env.TURNSTILE_HOSTNAMES ?? '').split(',').map((x) => x.trim()).filter(Boolean));
   const supabaseUrl = process.env.SUPABASE_URL;

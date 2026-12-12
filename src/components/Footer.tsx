@@ -119,7 +119,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <a href={shopWhatsAppUrl} target="_blank" rel="noreferrer" className="font-semibold text-sm text-white hover:underline">
                 +{shopWhatsAppNumber}
               </a>
-              <p className="opacity-80">Душанбе, пр. Рудаки, 22</p>
+              <p className="opacity-80">Худжанд, Таджикистан</p>
             </div>
 
             <div className="flex gap-3 pt-2">

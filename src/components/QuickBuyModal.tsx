@@ -80,10 +80,15 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
     const fullName = name.trim();
     const normalizedPhone = normalizePhoneNumber(phone) || phone.trim();
     const phoneDigits = normalizedPhone.replace(/\D/g, '');
-    const trimmedCity = city.trim() || 'Душанбе';
+    const trimmedCity = city.trim();
 
     if (!fullName || !normalizedPhone || phoneDigits.length < 7) {
       setError('Укажите имя и корректный номер телефона (не менее 7 цифр).');
+      return;
+    }
+
+    if (!trimmedCity) {
+      setError('Укажите город или населённый пункт доставки.');
       return;
     }
 
@@ -190,7 +195,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
               Итого: {formatOrderAmount(totalPrice)} сомони
             </div>
             <div className="text-[11px] text-[#7A695D]">
-              Доставка: {deliveryAmount === 0 ? 'бесплатно' : `${formatOrderAmount(deliveryAmount)} сомони`}
+              Доставка по всему Таджикистану: {deliveryAmount === 0 ? 'бесплатно' : `${formatOrderAmount(deliveryAmount)} сомони`}
             </div>
           </div>
         </div>
@@ -248,13 +253,13 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#33261D] mb-1">Город доставки</label>
+              <label className="block text-xs font-semibold text-[#33261D] mb-1">Город или населённый пункт</label>
               <div className="relative">
                 <MapPin className="w-4 h-4 text-[#7A695D] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   autoComplete="address-level2"
-                  placeholder="Душанбе, Худжанд..."
+                  placeholder="Например, Куляб"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   disabled={submitting}

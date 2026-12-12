@@ -38,7 +38,7 @@ export class AdminPromoCodesError extends Error {
 function toFriendlyMessage(error: unknown, fallback: string): string {
   const code = (error as { code?: string } | null)?.code;
   if (code === 'PGRST204' || code === '42703' || code === 'PGRST202') {
-    return 'Схема промокодов в базе устарела. Сначала примените supabase-store-upgrades.sql.';
+    return 'Промокоды недоступны: обновление базы магазина ещё не применено. Сообщите администратору магазина.';
   }
   if (code === 'PGRST116') return 'Промокод недоступен. Вернитесь к списку и обновите его.';
   if (code === '23505') return 'Такой промокод уже существует.';
