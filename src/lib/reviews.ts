@@ -27,6 +27,7 @@ export async function fetchApprovedReviews(productId: string): Promise<ProductRe
     .from('product_reviews')
     .select('id, author, rating, review_date, comment, verified')
     .eq('product_id', productId)
+    .eq('status', 'approved')
     .order('review_date', { ascending: false });
 
   if (error) throw error;
