@@ -196,8 +196,12 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchPrivacyPolicy().catch(() => null).then((policy) => {
+    setPrivacyPolicy(undefined);
+    fetchPrivacyPolicy().then((policy) => {
       if (!cancelled) setPrivacyPolicy(policy);
+    }).catch((error) => {
+      console.error('Failed to load privacy policy:', error);
+      if (!cancelled) setPrivacyPolicy(undefined);
     });
     return () => { cancelled = true; };
   }, [privacyRevision]);

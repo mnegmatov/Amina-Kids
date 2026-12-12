@@ -22,6 +22,10 @@
 -- is a fresh setup. Re-running this file on an existing database is still
 -- safe either way (CREATE OR REPLACE).
 -- Run this whole file once in the Supabase SQL Editor. Safe to re-run.
+-- Historical base migration only. The current hardened deployment sequence is
+-- supabase-checkout-retries-and-total.sql, supabase-store-upgrades.sql, deploy
+-- the same-origin order endpoint, then supabase-checkout-lockdown.sql. Do not
+-- run this legacy file after checkout-lockdown; it recreates a public 10-arg RPC.
 -- ============================================================================
 --
 -- Privilege check: this function grants EXECUTE to anon/authenticated and
@@ -268,16 +272,6 @@ begin
         nullif(trim(coalesce(p_address, '')), '')
       )
       returning id into v_customer_id;
-    else
-      -- Security: prevent unverified checkout callers from overwriting an existing customer's
-      -- name, email, city, or address just by submitting their phone number.
-      -- Order-specific recipient info is always recorded in `public.orders`.
-      -- Customer records are only backfilled if existing fields are empty (NULL or blank).
-      update public.customers
-      set email = coalesce(nullif(trim(email), ''), nullif(trim(coalesce(p_email, '')), '')),
-          city = coalesce(nullif(trim(city), ''), nullif(trim(coalesce(p_city, '')), '')),
-          address = coalesce(nullif(trim(address), ''), nullif(trim(coalesce(p_address, '')), ''))
-      where id = v_customer_id;
     end if;
   end if;
 

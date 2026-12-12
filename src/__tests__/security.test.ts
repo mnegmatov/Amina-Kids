@@ -121,14 +121,11 @@ describe('Security & Business Logic Audit Tests', () => {
       existing: CustomerRecord,
       incoming: { full_name: string; email?: string; city?: string; address?: string }
     ): CustomerRecord {
-      // Replicates the secured SQL:
-      // full_name is NEVER overwritten
-      // email, city, address are ONLY backfilled if existing is null/empty
+      // Checkout only uses phone matching to attach the new order. It never
+      // treats an unverified caller as the owner of an existing profile.
+      void incoming;
       return {
         ...existing,
-        email: existing.email || (incoming.email?.trim() || null),
-        city: existing.city || (incoming.city?.trim() || null),
-        address: existing.address || (incoming.address?.trim() || null),
       };
     }
 
@@ -156,7 +153,7 @@ describe('Security & Business Logic Audit Tests', () => {
       assert.equal(merged.address, 'ул. Рудаки 15, кв. 4', 'Original address must remain untouched');
     });
 
-    it('should backfill missing fields if existing customer had NULL values', () => {
+    it('should not let an unverified checkout fill or change an existing profile', () => {
       const incompleteCustomer: CustomerRecord = {
         id: 'cust-2',
         full_name: 'Дилшод',
@@ -174,9 +171,9 @@ describe('Security & Business Logic Audit Tests', () => {
       };
 
       const merged = simulateCustomerMerge(incompleteCustomer, newOrderInfo);
-      assert.equal(merged.email, 'dilshod@example.com');
-      assert.equal(merged.city, 'Душанбе');
-      assert.equal(merged.address, 'ул. Айни 20');
+      assert.equal(merged.email, null);
+      assert.equal(merged.city, null);
+      assert.equal(merged.address, null);
     });
   });
 
@@ -266,6 +263,53 @@ describe('Security & Business Logic Audit Tests', () => {
         ),
         'admin'
       );
+    });
+  });
+
+  describe('7. Current checkout, promo and review protections', () => {
+    const checkout = readFileSync(join(process.cwd(), 'supabase-store-upgrades.sql'), 'utf-8');
+    const reviews = readFileSync(join(process.cwd(), 'supabase-product-reviews-migration.sql'), 'utf-8');
+    const lockdown = readFileSync(join(process.cwd(), 'supabase-checkout-lockdown.sql'), 'utf-8');
+    const turnstile = readFileSync(join(process.cwd(), 'src/components/TurnstileCheck.tsx'), 'utf-8');
+
+    it('adds promo fields without deleting or rewriting existing promo rows', () => {
+      assert.match(checkout, /add column if not exists fixed_amount/);
+      assert.match(checkout, /add column if not exists minimum_subtotal/);
+      assert.match(checkout, /add column if not exists assigned_phone/);
+      assert.doesNotMatch(checkout, /delete\s+from\s+public\.promo_codes/i);
+      assert.match(checkout, /validate_promo_code\(p_code text, p_phone text\)/i);
+    });
+
+    it('keeps order creation server-only and drops the stale public overloads after cutover', () => {
+      assert.match(checkout, /grant execute on function public\.create_order_secure\([\s\S]*?\) to service_role/i);
+      assert.match(lockdown, /drop function if exists public\.create_order_secure\([\s\S]*?jsonb\s*\)/i);
+      assert.match(lockdown, /to service_role/i);
+      assert.doesNotMatch(lockdown, /to\s+anon|to\s+authenticated/i);
+    });
+
+    it('restores stock and promo use on cancellation and expires only orders with reservations', () => {
+      assert.match(checkout, /create trigger checkout_return_cancelled_order_stock/i);
+      assert.match(checkout, /update public\.promo_codes pc set usage_count = greatest\(0, pc\.usage_count - 1\)/i);
+      assert.match(checkout, /o\.created_at < now\(\) - interval '24 hours'[\s\S]*?exists \(select 1 from amina_checkout\.order_reservations/i);
+      assert.match(checkout, /cron\.schedule\('amina-expire-pending-orders', '\*\/15 \* \* \* \*'/i);
+    });
+
+    it('enforces bounded review text and server-controlled pending/unverified review state', () => {
+      assert.match(reviews, /length\(trim\(author\)\) <= 100/i);
+      assert.match(reviews, /length\(trim\(comment\)\) between 1 and 2000/i);
+      assert.match(reviews, /new\.verified := false/i);
+      assert.match(reviews, /new\.status := 'pending'/i);
+    });
+
+    it('fails checkout closed when no approved privacy-policy version exists', () => {
+      assert.match(checkout, /if v_current is null or p_version is distinct from v_current/i);
+      assert.match(readFileSync(join(process.cwd(), 'src/pages/CheckoutPage.tsx'), 'utf-8'), /privacyPolicy !== null/);
+      assert.match(readFileSync(join(process.cwd(), 'src/components/QuickBuyModal.tsx'), 'utf-8'), /privacyPolicy !== null/);
+    });
+
+    it('keeps the normal Turnstile widget hidden unless Cloudflare needs interaction', () => {
+      assert.match(turnstile, /appearance: 'interaction-only'/);
+      assert.match(turnstile, /action: 'create_order'/);
     });
   });
 });

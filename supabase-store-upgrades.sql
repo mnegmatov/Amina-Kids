@@ -1,6 +1,7 @@
 -- Apply after supabase-checkout-retries-and-total.sql and before publishing the new frontend.
--- Publish an approved policy only after the new frontend is live. An empty table
--- leaves checkout available. To publish, use a unique version and approved body:
+-- Publish the approved privacy-policy version before enabling checkout. Without
+-- an active policy, checkout fails closed. To publish, use a unique version and
+-- approved body:
 --   begin;
 --   update amina_checkout.privacy_policies set is_current = false where is_current;
 --   insert into amina_checkout.privacy_policies (version, body, is_current)
@@ -24,6 +25,8 @@ alter table public.promo_codes add constraint promo_codes_discount_rule check (
 );
 
 -- Promo row access remains protected by the existing admin-only RLS policies.
+revoke all on public.promo_codes from public, anon, authenticated;
+grant select, insert, update, delete on public.promo_codes to authenticated;
 grant select (fixed_amount, minimum_subtotal, assigned_phone),
       insert (fixed_amount, minimum_subtotal, assigned_phone),
       update (fixed_amount, minimum_subtotal, assigned_phone)
@@ -83,16 +86,26 @@ create table if not exists amina_checkout.order_reservations (
   quantity integer not null check (quantity > 0),
   primary key (order_id, product_id, color_name, color_hex, size)
 );
+alter table amina_checkout.order_reservations
+  add column if not exists auto_expire boolean not null default true;
+
 create table if not exists amina_checkout.order_promo_uses (
   order_id uuid primary key references public.orders(id) on delete cascade,
   promo_id uuid not null references public.promo_codes(id) on delete cascade
 );
 create index if not exists checkout_order_promo_uses_promo on amina_checkout.order_promo_uses(promo_id);
+create table if not exists amina_checkout.order_rate_limits (
+  ip_fingerprint text not null check (ip_fingerprint ~ '^[0-9a-f]{64}$'),
+  window_start timestamptz not null,
+  attempts integer not null check (attempts between 1 and 10),
+  primary key (ip_fingerprint, window_start)
+);
 
 alter table amina_checkout.order_reservations enable row level security;
 alter table amina_checkout.order_promo_uses enable row level security;
+alter table amina_checkout.order_rate_limits enable row level security;
 alter table amina_checkout.privacy_policies enable row level security;
-revoke all on amina_checkout.order_reservations, amina_checkout.order_promo_uses, amina_checkout.privacy_policies
+revoke all on amina_checkout.order_reservations, amina_checkout.order_promo_uses, amina_checkout.order_rate_limits, amina_checkout.privacy_policies
   from public, anon, authenticated, service_role;
 revoke all on function amina_checkout.preserve_privacy_policy(), amina_checkout.protect_order_consent() from public, anon, authenticated, service_role;
 
@@ -115,7 +128,7 @@ begin
   -- the first published version replaces an empty policy table.
   lock table amina_checkout.privacy_policies in share mode;
   select p.version into v_current from amina_checkout.privacy_policies p where p.is_current;
-  if v_current is not null and p_version is distinct from v_current then
+  if v_current is null or p_version is distinct from v_current then
     raise exception 'Подтвердите действующую политику конфиденциальности. При необходимости обновите страницу.'
       using errcode = 'AM002';
   end if;
@@ -128,6 +141,26 @@ returns boolean language sql stable set search_path = '' as $$
   select p_promo.id is not null and p_promo.is_active
     and (p_promo.expires_at is null or p_promo.expires_at > now())
     and (p_promo.usage_limit is null or p_promo.usage_count < p_promo.usage_limit);
+$$;
+
+create or replace function public.consume_order_rate_limit(p_ip_fingerprint text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_window timestamptz := date_trunc('minute', now());
+begin
+  if p_ip_fingerprint is null or p_ip_fingerprint !~ '^[0-9a-f]{64}$' then
+    raise exception 'Invalid rate-limit key' using errcode = '22023';
+  end if;
+  insert into amina_checkout.order_rate_limits (ip_fingerprint, window_start, attempts)
+  values (p_ip_fingerprint, v_window, 1)
+  on conflict (ip_fingerprint, window_start) do update
+    set attempts = amina_checkout.order_rate_limits.attempts + 1
+    where amina_checkout.order_rate_limits.attempts < 10;
+  return found;
+end;
 $$;
 
 -- Older clients can still preview ordinary percent codes using the original result shape.
@@ -386,16 +419,6 @@ begin
         nullif(trim(coalesce(p_address, '')), '')
       )
       returning id into v_customer_id;
-    else
-      -- Security: prevent unverified checkout callers from overwriting an existing customer's
-      -- name, email, city, or address just by submitting their phone number.
-      -- Order-specific recipient info is always recorded in `public.orders`.
-      -- Customer records are only backfilled if existing fields are empty (NULL or blank).
-      update public.customers
-      set email = coalesce(nullif(trim(email), ''), nullif(trim(coalesce(p_email, '')), '')),
-          city = coalesce(nullif(trim(city), ''), nullif(trim(coalesce(p_city, '')), '')),
-          address = coalesce(nullif(trim(address), ''), nullif(trim(coalesce(p_address, '')), ''))
-      where id = v_customer_id;
     end if;
   end if;
 
@@ -465,7 +488,10 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform amina_checkout.require_privacy_consent(null);
+  lock table amina_checkout.privacy_policies in share mode;
+  if exists (select 1 from amina_checkout.privacy_policies where is_current) then
+    perform amina_checkout.require_privacy_consent(null);
+  end if;
   perform amina_checkout.lock_order_prices(p_items);
   return query
     select r.* from amina_checkout.create_order_secure(
@@ -488,7 +514,8 @@ create or replace function amina_checkout.create_confirmed_order(
   p_items jsonb,
   p_request_id uuid,
   p_expected_total numeric,
-  p_privacy_policy_version text
+  p_privacy_policy_version text,
+  p_allow_legacy boolean
 )
 returns table (
   order_id uuid,
@@ -537,7 +564,10 @@ begin
     return;
   end if;
 
-  v_policy_version := amina_checkout.require_privacy_consent(p_privacy_policy_version);
+  lock table amina_checkout.privacy_policies in share mode;
+  if not p_allow_legacy or exists (select 1 from amina_checkout.privacy_policies where is_current) then
+    v_policy_version := amina_checkout.require_privacy_consent(p_privacy_policy_version);
+  end if;
   perform amina_checkout.lock_order_prices(p_items);
 
   select r.* into strict v_created
@@ -599,7 +629,7 @@ set search_path = ''
 as $$
   select * from amina_checkout.create_confirmed_order(
     p_full_name, p_phone, p_email, p_city, p_address, p_delivery_method, p_payment_method,
-    p_comment, p_promo_code, p_items, p_request_id, p_expected_total, null
+    p_comment, p_promo_code, p_items, p_request_id, p_expected_total, null, true
   );
 $$;
 
@@ -631,7 +661,7 @@ set search_path = ''
 as $$
   select * from amina_checkout.create_confirmed_order(
     p_full_name, p_phone, p_email, p_city, p_address, p_delivery_method, p_payment_method,
-    p_comment, p_promo_code, p_items, p_request_id, p_expected_total, p_privacy_policy_version
+    p_comment, p_promo_code, p_items, p_request_id, p_expected_total, p_privacy_policy_version, false
   );
 $$;
 
@@ -658,6 +688,10 @@ begin
     raise exception 'Заказ уже отправлен. Оформите возврат товара отдельно.' using errcode = '22023';
   end if;
   if new.status <> 'cancelled' then
+    if new.status <> 'pending' then
+      update amina_checkout.order_reservations set auto_expire = false
+      where order_id = old.id and auto_expire;
+    end if;
     return new;
   end if;
 
@@ -698,22 +732,68 @@ create trigger checkout_return_cancelled_order_stock before update of status on 
   for each row when (old.status is distinct from new.status)
   execute function amina_checkout.return_cancelled_order_stock();
 
+create or replace function amina_checkout.expire_pending_orders()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_count integer;
+begin
+  with expired as (
+    select o.id from public.orders o
+    where o.status = 'pending'
+      and o.created_at < now() - interval '24 hours'
+      and exists (select 1 from amina_checkout.order_reservations r where r.order_id = o.id and r.auto_expire)
+    order by o.created_at
+    for update skip locked
+    limit 200
+  )
+  update public.orders o set status = 'cancelled'
+  from expired e where o.id = e.id;
+  get diagnostics v_count = row_count;
+  delete from amina_checkout.order_rate_limits where window_start < now() - interval '2 hours';
+  return v_count;
+end;
+$$;
+
+-- Enable pg_cron in Supabase before rollout to activate automatic expiration.
+do $$
+declare v_job_id bigint;
+begin
+  if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') then
+    select jobid into v_job_id from cron.job where jobname = 'amina-expire-pending-orders';
+    if v_job_id is null then
+      perform cron.schedule('amina-expire-pending-orders', '*/15 * * * *',
+        'select amina_checkout.expire_pending_orders()');
+    else
+      update cron.job set schedule = '*/15 * * * *',
+        command = 'select amina_checkout.expire_pending_orders()' where jobid = v_job_id;
+    end if;
+  else
+    raise notice 'pg_cron is not enabled; enable it to expire pending checkout reservations automatically';
+  end if;
+end $$;
+
 revoke all on function amina_checkout.require_privacy_consent(text),
   amina_checkout.promo_available(public.promo_codes),
   amina_checkout.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb),
-  amina_checkout.create_confirmed_order(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text),
-  amina_checkout.return_cancelled_order_stock()
+  amina_checkout.create_confirmed_order(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text, boolean),
+  amina_checkout.return_cancelled_order_stock(), amina_checkout.expire_pending_orders(),
+  public.consume_order_rate_limit(text)
 from public, anon, authenticated, service_role;
 
 revoke all on function public.get_privacy_policy(text),
   public.validate_promo_code(text), public.validate_promo_code(text, text),
-  public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text)
+  public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text),
+  public.consume_order_rate_limit(text)
 from public, anon, authenticated, service_role;
 
 grant execute on function public.get_privacy_policy(text),
-  public.validate_promo_code(text), public.validate_promo_code(text, text),
-  public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text)
+  public.validate_promo_code(text), public.validate_promo_code(text, text)
 to anon, authenticated;
+grant execute on function public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text),
+  public.consume_order_rate_limit(text) to service_role;
 
 notify pgrst, 'reload schema';
 commit;

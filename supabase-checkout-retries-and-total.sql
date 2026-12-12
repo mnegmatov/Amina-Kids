@@ -1,5 +1,9 @@
 -- Apply after supabase-secure-checkout-rpc.sql. Both public RPC signatures
 -- remain available. Apply this file first, then deploy the updated frontend.
+-- Historical expansion phase only. Follow with supabase-store-upgrades.sql,
+-- deploy the same-origin order endpoint, then supabase-checkout-lockdown.sql.
+-- Never re-run this file after lockdown: it restores anonymous execution on
+-- the 12-argument checkout RPC.
 -- The old frontend still invokes send-order-telegram itself.
 --
 -- For the updated frontend, configure these Vault secrets (checkout works

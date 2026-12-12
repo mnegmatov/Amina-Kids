@@ -17,8 +17,19 @@ declare
   v_order record;
   v_previous record;
   v_replay record;
+  v_attempt integer;
+  v_expired integer;
 begin
   update amina_checkout.privacy_policies set is_current = false where is_current;
+
+  for v_attempt in 1..10 loop
+    if not public.consume_order_rate_limit(repeat('a', 64)) then
+      raise exception 'Valid rate-limit attempt was rejected';
+    end if;
+  end loop;
+  if public.consume_order_rate_limit(repeat('a', 64)) then
+    raise exception 'Rate limit accepted an eleventh attempt in one minute';
+  end if;
 
   insert into public.products (id, name, category_id, subcategory, price, in_stock, gender, age_group)
   values (v_product, 'QA checkout', 'girls', 'QA', 120.50, true, 'girl', '2-5');
@@ -57,6 +68,19 @@ begin
     or (select usage_count from public.promo_codes where code = v_minimum) <> 0 then
     raise exception 'Promo was applied below the minimum subtotal';
   end if;
+  update public.orders set status = 'cancelled' where id = v_previous.order_id;
+
+  begin
+    perform * from public.create_order_secure(
+      'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, v_new_request, 120.50, null
+    );
+    raise exception 'Order accepted without a published privacy policy';
+  exception when sqlstate 'AM002' then null;
+  end;
+
+  select * into strict v_previous from public.create_order_secure(
+    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50
+  );
   update public.orders set status = 'cancelled' where id = v_previous.order_id;
 
   insert into amina_checkout.privacy_policies (version, body, is_current)
@@ -135,6 +159,29 @@ begin
     raise exception 'Cancelled order was reopened without a new reservation';
   exception when invalid_parameter_value then null;
   end;
+
+  select * into strict v_order from public.create_order_secure(
+    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+  );
+  update public.orders set created_at = now() - interval '25 hours' where id = v_order.order_id;
+  select * into strict v_previous from public.create_order_secure(
+    'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+  );
+  update public.orders set created_at = now() - interval '25 hours', status = 'confirmed'
+  where id = v_previous.order_id;
+  v_expired := amina_checkout.expire_pending_orders();
+  if v_expired <> 1
+    or (select status from public.orders where id = v_order.order_id) <> 'cancelled'
+    or (select status from public.orders where id = v_previous.order_id) <> 'confirmed'
+    or (select stock_quantity from public.product_variants where product_id = v_product) <> 7 then
+    raise exception 'Expiry did not return only unconfirmed inventory';
+  end if;
+
+  update public.orders set status = 'pending' where id = v_previous.order_id;
+  if amina_checkout.expire_pending_orders() <> 0 then
+    raise exception 'A formerly confirmed order was automatically cancelled';
+  end if;
+  update public.orders set status = 'cancelled' where id = v_previous.order_id;
 
   select * into strict v_order from public.create_order_secure(
     'QA', v_phone, null, 'Душанбе', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
