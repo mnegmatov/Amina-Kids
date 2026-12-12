@@ -35,6 +35,35 @@ function request(body: unknown, init: RequestInit = {}) {
 }
 
 describe('Netlify secure checkout boundary', () => {
+  it('removes upstream diagnostics and preserves only valid revised totals', async () => {
+    const restore = setConfig();
+    const oldFetch = globalThis.fetch;
+    let body: Record<string, unknown> = {
+      code: '23505', message: 'private-test-error', details: 'private-test-details', hint: 'private-test-hint',
+    };
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('siteverify')) return Response.json({ success: true, hostname: 'aminakids.netlify.app', action: 'create_order' });
+      if (url.endsWith('/consume_order_rate_limit')) return Response.json(true);
+      return Response.json(body, { status: 400 });
+    };
+    try {
+      const send = () => createOrderHandler(request({ turnstile_token: 'test-token' }), { ip: '192.0.2.1' });
+      const failed = await send();
+      assert.equal(failed.status, 503);
+      assert.doesNotMatch(await failed.text(), /private-test|23505/);
+      const totals = { subtotal: 100, discountAmount: 10, deliveryAmount: 0, totalAmount: 90 };
+      body = { code: 'AM001', hint: 'private-test', details: JSON.stringify({ ...totals, debug: 'private-test' }) };
+      const revised = await send();
+      assert.equal(revised.status, 409);
+      const response = await revised.json();
+      assert.deepEqual(response, { error: { code: 'AM001', details: JSON.stringify(totals) } });
+    } finally {
+      globalThis.fetch = oldFetch;
+      restore();
+    }
+  });
+
   it('restricts store pickup to Khujand', async () => {
     const response = await createOrderHandler(request({
       turnstile_token: 'test-token',

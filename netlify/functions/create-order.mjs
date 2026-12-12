@@ -6,6 +6,29 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 
 const MAX_BODY_BYTES = 16_384;
+const TOTAL_FIELDS = ['subtotal', 'discountAmount', 'deliveryAmount', 'totalAmount'];
+const CHECKOUT_UNAVAILABLE = 'Оформление заказа временно недоступно. Попробуйте позже.';
+
+function publicCheckoutError(error) {
+  if (error?.code === 'AM002') {
+    return json({ error: { code: 'AM002' } }, 409);
+  }
+  if (error?.code === 'AM001') {
+    try {
+      const details = JSON.parse(error.details);
+      if (details && TOTAL_FIELDS.every((key) => Number.isFinite(details[key]) && details[key] >= 0)) {
+        const totals = Object.fromEntries(TOTAL_FIELDS.map((key) => [key, details[key]]));
+        return json({ error: { code: 'AM001', details: JSON.stringify(totals) } }, 409);
+      }
+    } catch {
+      return json({ message: CHECKOUT_UNAVAILABLE }, 503);
+    }
+  }
+  if (error?.code === '22023') {
+    return json({ error: { message: 'Проверьте данные заказа, наличие товаров и способы доставки и оплаты.' } }, 400);
+  }
+  return json({ message: CHECKOUT_UNAVAILABLE }, 503);
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default async (request, context) => {
@@ -124,16 +147,7 @@ export default async (request, context) => {
       signal: AbortSignal.timeout(15_000),
     });
     const data = await rpc.json().catch(() => null);
-    if (!rpc.ok) {
-      const error = data && typeof data === 'object' ? data : {};
-      const safe = {
-        code: typeof error.code === 'string' ? error.code : undefined,
-        message: typeof error.message === 'string' ? error.message : 'Order rejected',
-        details: typeof error.details === 'string' ? error.details : null,
-        hint: typeof error.hint === 'string' ? error.hint : null,
-      };
-      return json({ error: safe }, 400);
-    }
+    if (!rpc.ok) return publicCheckoutError(data);
     return json({ data });
   } catch {
     return json({ message: 'Оформление заказа временно недоступно. Попробуйте позже.' }, 503);

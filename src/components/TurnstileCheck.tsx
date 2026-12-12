@@ -20,8 +20,13 @@ function loadTurnstile(): Promise<void> {
       script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
       script.async = true;
       script.defer = true;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Turnstile unavailable'));
+      const fail = () => {
+        script.remove();
+        turnstileScript = undefined;
+        reject(new Error('Turnstile unavailable'));
+      };
+      script.onload = () => window.turnstile ? resolve() : fail();
+      script.onerror = fail;
       document.head.appendChild(script);
     });
   }
@@ -37,6 +42,7 @@ export function TurnstileCheck({ onToken, resetSignal }: {
   const widgetIdRef = useRef<string>();
   const onTokenRef = useRef(onToken);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   onTokenRef.current = onToken;
 
   useEffect(() => {
@@ -52,7 +58,7 @@ export function TurnstileCheck({ onToken, resetSignal }: {
         'expired-callback': () => onTokenRef.current(''),
         'error-callback': () => {
           onTokenRef.current('');
-          setError('Не удалось выполнить проверку безопасности. Попробуйте обновить страницу.');
+          setError('Не удалось выполнить проверку безопасности.');
         },
       });
       setError('');
@@ -65,7 +71,7 @@ export function TurnstileCheck({ onToken, resetSignal }: {
       widgetIdRef.current = undefined;
       onTokenRef.current('');
     };
-  }, [siteKey]);
+  }, [siteKey, attempt]);
 
   useEffect(() => {
     if (resetSignal > 0 && widgetIdRef.current) window.turnstile?.reset(widgetIdRef.current);
@@ -76,6 +82,14 @@ export function TurnstileCheck({ onToken, resetSignal }: {
   }
   return <div>
     <div ref={containerRef} aria-label="Проверка безопасности" />
-    {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
+    {error && (
+      <div className="mt-2 text-xs">
+        <p role="alert" className="text-red-700">{error}</p>
+        <button type="button" className="mt-1 min-h-11 underline" onClick={() => {
+          setError('');
+          setAttempt((current) => current + 1);
+        }}>Повторить проверку</button>
+      </div>
+    )}
   </div>;
 }

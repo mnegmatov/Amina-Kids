@@ -1,5 +1,5 @@
 import React from 'react';
-import { shopInstagram, shopTelegram, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
+import { shopAddress, shopInstagram, shopTelegram, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
 import { PageType, ProductCategory } from '../types';
 import { ArrowUp, MapPin, Phone, Mail, Heart } from 'lucide-react';
 
@@ -119,7 +119,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               <a href={shopWhatsAppUrl} target="_blank" rel="noreferrer" className="font-semibold text-sm text-white hover:underline">
                 +{shopWhatsAppNumber}
               </a>
-              <p className="opacity-80">Худжанд, Таджикистан</p>
+              <p className="opacity-80">{shopAddress}</p>
             </div>
 
             <div className="flex gap-3 pt-2">

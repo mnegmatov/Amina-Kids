@@ -1,4 +1,4 @@
--- Run in a test database after applying supabase-store-upgrades.sql:
+-- Run in a test database after applying store upgrades and expiry isolation:
 -- psql -v ON_ERROR_STOP=1 -f supabase-tests/store-upgrades.sql
 -- Fixtures, checkout calls, consent and cancellations are all rolled back.
 begin;
@@ -19,6 +19,7 @@ declare
   v_replay record;
   v_attempt integer;
   v_expired integer;
+  v_blocked_order uuid;
 begin
   update amina_checkout.privacy_policies set is_current = false where is_current;
 
@@ -193,6 +194,27 @@ begin
     raise exception 'A formerly confirmed order was automatically cancelled';
   end if;
   update public.orders set status = 'cancelled' where id = v_previous.order_id;
+
+  select order_id into strict v_blocked_order from public.create_order_secure(
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+  );
+  update amina_checkout.order_reservations set size = 'missing-test-size'
+  where order_id = v_blocked_order;
+  update public.orders set created_at = now() - interval '26 hours' where id = v_blocked_order;
+  select * into strict v_order from public.create_order_secure(
+    'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy
+  );
+  update public.orders set created_at = now() - interval '25 hours' where id = v_order.order_id;
+  v_expired := amina_checkout.expire_pending_orders();
+  if v_expired <> 1
+    or (select status from public.orders where id = v_blocked_order) <> 'pending'
+    or (select status from public.orders where id = v_order.order_id) <> 'cancelled' then
+    raise exception 'One missing SKU blocked unrelated expiry';
+  end if;
+  update amina_checkout.order_reservations set size = '98' where order_id = v_blocked_order;
+  if amina_checkout.expire_pending_orders() <> 1 then
+    raise exception 'Expiry did not resume after SKU repair';
+  end if;
 
   select * into strict v_order from public.create_order_secure(
     'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null, v_items, gen_random_uuid(), 120.50, v_policy

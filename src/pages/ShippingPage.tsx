@@ -1,5 +1,6 @@
 import React from 'react';
 import { Truck, CreditCard } from 'lucide-react';
+import { shopAddress } from '../data/storeContacts';
 
 export const ShippingPage: React.FC = () => {
   return (
@@ -17,7 +18,7 @@ export const ShippingPage: React.FC = () => {
           <h3 className="text-sm font-bold text-[#33261D]">Способы доставки</h3>
           <ul className="text-xs text-[#7A695D] space-y-2 leading-relaxed">
             <li>• <strong>Доставка по всему Таджикистану:</strong> до двери или в пункт выдачи. Бесплатно при сумме заказа от 5 000 сомони после скидок.</li>
-            <li>• <strong>Самовывоз из магазина:</strong> бесплатно и только в Худжанде. Адрес и время уточнит менеджер.</li>
+            <li>• <strong>Самовывоз из магазина:</strong> бесплатно, {shopAddress}. Номер дома и время уточнит менеджер.</li>
           </ul>
         </div>
 

@@ -7,6 +7,7 @@ import { getPromoDiscount, validatePromoCode, type PromoDiscount, type PromoVali
 import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from '../components/PrivacyConsent';
 import { TurnstileCheck } from '../components/TurnstileCheck';
+import { shopAddress } from '../data/storeContacts';
 
 const SHOWROOM_CITY = 'Худжанд';
 
@@ -58,7 +59,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const checkoutPhone = normalizePhoneNumber(formData.phone) || formData.phone.trim();
   const personalPromoKey = JSON.stringify([promoCode, checkoutPhone]);
 
-  const shouldVerifyPersonalPromo = promoNeedsPhone && step !== 1 && checkoutPhone.replace(/\D/g, '').length >= 7;
+  const canAcceptPrivacy = privacyPolicy !== undefined
+    && privacyPolicy !== null
+    && acceptedPolicyVersion === privacyPolicy.version;
+  const shouldVerifyPersonalPromo = promoNeedsPhone && step === 3 && canAcceptPrivacy
+    && checkoutPhone.replace(/\D/g, '').length >= 7;
 
   useEffect(() => {
     if (!shouldVerifyPersonalPromo) return;
@@ -72,9 +77,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const personalResult = personalPromo?.key === personalPromoKey ? personalPromo.result : undefined;
   const personalDiscount = personalResult?.status === 'valid' ? personalResult.discount : null;
   const waitingForPromo = shouldVerifyPersonalPromo && !personalResult;
-  const canAcceptPrivacy = privacyPolicy !== undefined
-    && privacyPolicy !== null
-    && acceptedPolicyVersion === privacyPolicy.version;
 
   const quoteKey = JSON.stringify([
     formData.deliveryMethod, promoCode, promoNeedsPhone ? checkoutPhone : null,
@@ -166,7 +168,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             <span>{formData.deliveryMethod === 'showroom' ? 'Самовывоз:' : 'Место доставки:'}</span>
             <span className="font-semibold text-[#33261D]">
               {formData.deliveryMethod === 'showroom'
-                ? 'Худжанд. Адрес и время уточнит менеджер.'
+                ? shopAddress
                 : [formData.city.trim(), formData.address.trim() || 'Пункт выдачи'].join(', ')}
             </span>
           </div>
@@ -393,7 +395,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 {formData.deliveryMethod === 'showroom' ? (
-                  <p className="text-xs text-[#7A695D]">Адрес магазина и время самовывоза уточнит менеджер.</p>
+                  <p className="text-xs text-[#7A695D]">{shopAddress}. Номер дома и время уточнит менеджер.</p>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="block text-xs font-semibold text-[#33261D]">

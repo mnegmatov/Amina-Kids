@@ -1,5 +1,5 @@
 import { MessageCircle, Instagram, MapPin, Clock } from 'lucide-react';
-import { shopHours, shopInstagram, shopTelegram, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
+import { shopAddress, shopHours, shopInstagram, shopMapUrl, shopTelegram, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
 
 export function ContactsPage() {
   return (
@@ -19,7 +19,8 @@ export function ContactsPage() {
               <MapPin className="w-5 h-5 text-[#E2A69B] shrink-0 mt-0.5" />
               <div>
                 <strong className="block text-[#4A3A0B]">Адрес шоурума:</strong>
-                <p className="text-[#7A695D]">Худжанд. Адрес и время самовывоза уточнит менеджер.</p>
+                <a href={shopMapUrl} target="_blank" rel="noreferrer" className="text-[#4A3A0B] underline">{shopAddress}</a>
+                <p className="mt-1 text-[#7A695D]">Номер дома и время самовывоза уточнит менеджер.</p>
               </div>
             </div>
 
