@@ -256,15 +256,17 @@ declare
   v_notification jsonb;
   v_url text;
   v_edge_key text;
+  v_notification_secret text;
   v_http_id bigint;
   v_known_rejection boolean;
   v_retry_seconds double precision;
 begin
   select max(nullif(trim(decrypted_secret), '')) filter (where name = 'amina_checkout_supabase_url'),
-         max(nullif(trim(decrypted_secret), '')) filter (where name = 'amina_checkout_edge_key')
-  into v_url, v_edge_key
+         max(nullif(trim(decrypted_secret), '')) filter (where name = 'amina_checkout_edge_key'),
+         max(nullif(trim(decrypted_secret), '')) filter (where name = 'amina_checkout_notification_secret')
+  into v_url, v_edge_key, v_notification_secret
   from vault.decrypted_secrets
-  where name in ('amina_checkout_supabase_url', 'amina_checkout_edge_key');
+  where name in ('amina_checkout_supabase_url', 'amina_checkout_edge_key', 'amina_checkout_notification_secret');
 
   for v_job in
     select r.* from amina_checkout.order_requests r
@@ -301,8 +303,9 @@ begin
       v_telegram_result := coalesce(v_content -> 'result', v_content);
 
       if v_response.status_code between 200 and 299
-         and (v_telegram_result -> 'ok') is distinct from 'false'::jsonb
-         and (v_content -> 'success') is distinct from 'false'::jsonb then
+         and (v_telegram_result -> 'ok') = 'true'::jsonb
+         and jsonb_typeof(v_telegram_result #> '{result,message_id}') = 'number'
+         and (v_content -> 'success') = 'true'::jsonb then
         update amina_checkout.order_requests
         set notification_status = 'sent', notification_issue = null
         where request_id = v_job.request_id;
@@ -341,7 +344,7 @@ begin
       continue;
     end if;
 
-    if v_url is null or v_edge_key is null then
+    if v_url is null or v_edge_key is null or v_notification_secret is null then
       update amina_checkout.order_requests
       set notification_due_at = now() + interval '5 minutes', notification_issue = 'vault_config_missing'
       where request_id = v_job.request_id;
@@ -368,7 +371,7 @@ begin
     begin
       v_http_id := net.http_post(
         url := rtrim(v_url, '/') || '/functions/v1/send-order-telegram',
-        headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', v_edge_key)
+        headers := jsonb_build_object('Content-Type', 'application/json', 'apikey', v_edge_key, 'x-amina-notification-secret', v_notification_secret)
           || case when left(v_edge_key, 3) = 'sb_' then '{}'::jsonb
                   else jsonb_build_object('Authorization', 'Bearer ' || v_edge_key) end,
         body := v_notification,

@@ -13,7 +13,9 @@ grant usage on schema auth to anon, authenticated;
 
 create table public.products (
   id text primary key, name text not null, category_id text, subcategory text,
-  price numeric not null, in_stock boolean not null, gender text, age_group text
+  price numeric not null, in_stock boolean not null, gender text, age_group text,
+  old_price numeric, discount integer, rating numeric, reviews_count integer, is_new boolean, is_hit boolean,
+  description text, composition text, care text, images jsonb
 );
 create table public.product_variants (
   id bigint generated always as identity primary key, product_id text references public.products,
