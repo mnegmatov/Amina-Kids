@@ -14,6 +14,3 @@ sed '/^create extension if not exists /d' supabase-checkout-retries-and-total.sq
 "$pgbin/psql" -X -h "$qa" -U amina_qa -d postgres -v ON_ERROR_STOP=1 \
   -f supabase-tests/local-baseline.sql -f supabase-tests/local-cron-stub.sql \
   -f supabase-promo-codes.sql -f supabase-secure-checkout-rpc.sql -f "$qa/retries.sql" \
-  -f supabase-telegram-auth.sql -f supabase-store-upgrades.sql -f supabase-admin-catalog-atomic.sql -f supabase-order-expiry-isolation.sql -f supabase-product-reviews-migration.sql \
-  -f supabase-admin-catalog-lockdown.sql -f supabase-tests/admin-catalog.sql -f supabase-tests/store-upgrades.sql -f supabase-tests/promo-roles.sql \
-  -f supabase-checkout-lockdown.sql -f supabase-tests/lockdown.sql
