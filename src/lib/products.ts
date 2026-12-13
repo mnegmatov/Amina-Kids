@@ -9,6 +9,9 @@ import { AgeGroup, Gender, Product, ProductCategory, ProductColor } from '../typ
  */
 interface SupabaseProductRow {
   archived_at?: string | null;
+  show_on_home?: boolean;
+  show_in_catalog?: boolean;
+  collection_id?: string | null;
   id: string;
   name: string;
   category_id: string;
@@ -98,6 +101,9 @@ export function mapSupabaseProductToProduct(
 
   return {
     id: row.id,
+    showOnHome: row.show_on_home ?? true,
+    showInCatalog: row.show_in_catalog ?? true,
+    collectionId: row.collection_id ?? null,
     name: row.name,
     category: toCategory(row.category_id),
     subcategory: row.subcategory,

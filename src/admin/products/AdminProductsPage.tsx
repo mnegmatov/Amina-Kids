@@ -23,6 +23,8 @@ import {
   setAdminProductArchived,
   AdminProductsError,
 } from './adminProducts';
+import { fetchProductCollections, type ProductCollection } from '../../lib/collections';
+import { AdminCollections } from './AdminCollections';
 import { AdminProductForm } from './AdminProductForm';
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -42,6 +44,7 @@ interface AdminProductsPageProps {
 }
 
 export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) => {
+  const [collections, setCollections] = useState<ProductCollection[]>([]);
   const [products, setProducts] = useState<AdminProductListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -53,11 +56,13 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   const [deleteError, setDeleteError] = useState('');
   const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
 
+  const loadCollections = useCallback(async () => setCollections(await fetchProductCollections()), []);
+
   const loadProducts = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await fetchAdminProducts();
+      const [data] = await Promise.all([fetchAdminProducts(), loadCollections()]);
       setProducts(data);
     } catch (err) {
       console.error('Failed to load admin products:', err);
@@ -65,7 +70,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadCollections]);
 
   useEffect(() => {
     loadProducts();
@@ -193,6 +198,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
 
         {view.mode === 'create' && (
           <AdminProductForm
+            collections={collections}
             onCancel={backToList}
             onSaved={() => handleSaved('Товар успешно создан.')}
           />
@@ -200,6 +206,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
 
         {view.mode === 'edit' && (
           <AdminProductForm
+            collections={collections}
             initialProduct={view.product}
             initialVariants={view.variants}
             onCancel={backToList}
@@ -209,6 +216,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
 
         {view.mode === 'list' && (
           <>
+            <AdminCollections collections={collections} onSaved={loadCollections} />
 
             {error && (
               <div className="mb-5 flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600">

@@ -16,5 +16,5 @@ sed '/^create extension if not exists /d' supabase-checkout-retries-and-total.sq
   -f supabase-promo-codes.sql -f supabase-secure-checkout-rpc.sql -f "$qa/retries.sql" \
   -f supabase-store-upgrades.sql -f supabase-admin-catalog-atomic.sql -f supabase-order-expiry-isolation.sql \
   -f supabase-product-reviews-migration.sql -f supabase-admin-catalog-lockdown.sql \
-  -f supabase-product-archive.sql -f supabase-tests/admin-catalog.sql -f supabase-tests/store-upgrades.sql \
+  -f supabase-product-archive.sql -f supabase-product-collections.sql -f supabase-tests/product-collections.sql -f supabase-tests/admin-catalog.sql -f supabase-tests/store-upgrades.sql \
   -f supabase-tests/promo-roles.sql -f supabase-checkout-lockdown.sql -f supabase-tests/lockdown.sql

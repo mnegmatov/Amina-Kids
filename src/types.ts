@@ -17,6 +17,9 @@ export interface ProductReview {
 }
 
 export interface Product {
+  showOnHome?: boolean;
+  showInCatalog?: boolean;
+  collectionId?: string | null;
   id: string;
   name: string;
   category: ProductCategory;

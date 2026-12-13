@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Product, ProductCategory, FilterState, ProductColor } from '../types';
+import type { ProductCollection } from '../lib/collections';
 import { ProductCard } from '../components/ProductCard';
 import { SlidersHorizontal, X, RotateCcw, Search, LayoutGrid, Square, Check } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
@@ -7,6 +8,7 @@ import { AnimatePresence, motion } from 'motion/react';
 
 interface CatalogPageProps {
   products: Product[];
+  collections: ProductCollection[];
   initialCategory?: ProductCategory | 'all';
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
@@ -17,6 +19,7 @@ interface CatalogPageProps {
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({
   products,
+  collections,
   initialCategory = 'all',
   onOpenQuickView,
   onAddToCart,
@@ -24,6 +27,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   wishlistIds,
   onSelectProduct,
 }) => {
+  const [collectionId, setCollectionId] = useState<string | null>(null);
+  const selectedCollection = collections.find((collection) => collection.id === collectionId);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [mobileGridCols, setMobileGridCols] = useState<1 | 2>(2);
 
@@ -98,6 +103,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const filteredProducts = useMemo(() => {
     return products
       .filter((p) => {
+        if (selectedCollection ? p.collectionId !== selectedCollection.id : p.showInCatalog === false) return false;
         if (filters.category !== 'all' && p.category !== filters.category) return false;
         if (filters.gender !== 'all' && p.gender !== filters.gender && p.gender !== 'unisex') return false;
         if (filters.ageGroup !== 'all' && p.ageGroup !== filters.ageGroup) return false;
@@ -121,7 +127,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         if (filters.sortBy === 'newest') return (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0);
         return (b.isHit ? 1 : 0) - (a.isHit ? 1 : 0);
       });
-  }, [products, filters]);
+  }, [products, filters, selectedCollection]);
 
   const activeFiltersCount =
     (filters.category !== 'all' ? 1 : 0) +
@@ -134,11 +140,33 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-9 space-y-6 sm:space-y-8">
+      {collections.length > 0 && (
+        <section aria-label="Коллекции" className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-serif">Коллекции</h2>
+            {selectedCollection && (
+              <button onClick={() => { setCollectionId(null); handleResetFilters(); }} className="min-h-11 text-sm underline">
+                Весь каталог
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {collections.map((collection) => (
+              <button key={collection.id} aria-pressed={collectionId === collection.id}
+                onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
+                className="overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white text-left aria-pressed:ring-2 aria-pressed:ring-[#E2A69B]">
+                <img src={collection.cover_url} alt="" loading="lazy" className="aspect-[3/2] w-full object-cover" />
+                <span className="block p-3 text-sm font-semibold">{collection.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {/* Title & Search bar */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E6DDD0] pb-5 sm:pb-6">
         <div>
           <h1 className="text-2xl sm:text-4xl font-serif text-[#4A3A0B] font-normal tracking-tight">
-            Коллекция AMINA KIDS
+            {selectedCollection?.name ?? 'Коллекция AMINA KIDS'}
           </h1>
           <p className="text-xs sm:text-sm text-[#7A695D] mt-1 tabular-nums">
             Найдено <strong className="text-[#4A3A0B] font-semibold">{filteredProducts.length}</strong> моделей

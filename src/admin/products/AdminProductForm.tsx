@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, X, AlertCircle, Upload, Info } from 'lucide-react';
 import { VALID_CATEGORIES, VALID_GENDERS, VALID_AGE_GROUPS } from '../../lib/products';
+import type { ProductCollection } from '../../lib/collections';
 import { uploadProductImage } from './productImages';
 import {
   AdminProductInput,
@@ -44,6 +45,7 @@ interface AdminProductFormProps {
   /** Present when editing an existing product; absent when creating one. */
   initialProduct?: AdminProductRow;
   initialVariants?: AdminVariantRow[];
+  collections: ProductCollection[];
   onSaved: () => void;
   onCancel: () => void;
 }
@@ -73,10 +75,14 @@ function emptyVariant(): FormVariant {
 export const AdminProductForm: React.FC<AdminProductFormProps> = ({
   initialProduct,
   initialVariants,
+  collections,
   onSaved,
   onCancel,
 }) => {
   const isEditing = !!initialProduct;
+  const [showOnHome, setShowOnHome] = useState(initialProduct?.show_on_home ?? isEditing);
+  const [showInCatalog, setShowInCatalog] = useState(initialProduct?.show_in_catalog ?? true);
+  const [collectionId, setCollectionId] = useState(initialProduct?.collection_id ?? '');
 
   const [id, setId] = useState(initialProduct?.id ?? '');
   const [name, setName] = useState(initialProduct?.name ?? '');
@@ -232,7 +238,15 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
       return;
     }
 
+    if (!showOnHome && !showInCatalog && !collectionId) {
+      setError('Выберите главную, каталог или коллекцию.');
+      return;
+    }
+
     const productFields: Omit<AdminProductInput, 'id'> = {
+      show_on_home: showOnHome,
+      show_in_catalog: showInCatalog,
+      collection_id: collectionId || null,
       name: trimmedName,
       category_id: categoryId,
       subcategory: trimmedSubcategory,
@@ -274,6 +288,25 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
 
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-3xl border border-[#E8E0D5] shadow-sm p-6 space-y-8">
+      <fieldset className="grid gap-3 rounded-2xl border border-[#E8E0D5] p-4" disabled={submitting}>
+        <legend className="px-2 text-sm font-bold">Где показывать товар</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={showOnHome} onChange={(event) => setShowOnHome(event.target.checked)} />
+          На главной
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={showInCatalog} onChange={(event) => setShowInCatalog(event.target.checked)} />
+          В общем каталоге
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span id="product-collection-label">Коллекция</span>
+          <select aria-labelledby="product-collection-label" className={inputClass} value={collectionId} onChange={(event) => setCollectionId(event.target.value)}>
+            <option value="">Без коллекции</option>
+            {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-[#7A695D]">Чтобы показывать товар только в коллекции, выберите её и снимите обе галочки.</p>
+      </fieldset>
       {/* Basic fields */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>

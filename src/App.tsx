@@ -11,6 +11,7 @@ import {
 import { PRODUCTS } from './data/products';
 import { isSupabaseConfigured } from './lib/supabase';
 import { fetchProductsFromSupabase } from './lib/products';
+import { fetchProductCollections, type ProductCollection } from './lib/collections';
 import { validatePromoCode, type PromoDiscount } from './lib/promoCodes';
 import { fetchPrivacyPolicy, type PrivacyPolicy } from './lib/privacyPolicy';
 import { PrivacyPage } from './pages/PrivacyPage';
@@ -44,6 +45,7 @@ export default function App() {
   // Product catalog: loaded from Supabase, with the local PRODUCTS array
   // used for local demo mode only.
   const [products, setProducts] = useState<Product[]>([]);
+  const [collections, setCollections] = useState<ProductCollection[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsUsingFallback, setProductsUsingFallback] = useState(false);
 
@@ -85,6 +87,13 @@ export default function App() {
     };
 
     loadProducts();
+    if (isSupabaseConfigured) {
+      fetchProductCollections().then((rows) => {
+        if (!cancelled) setCollections(rows);
+      }).catch(() => {
+        if (!cancelled) addToast('Не удалось загрузить коллекции', 'Попробуйте обновить страницу позже.', 'info');
+      });
+    }
 
     return () => {
       cancelled = true;
@@ -459,6 +468,10 @@ export default function App() {
     0
   );
 
+  const catalogProducts = products.filter((product) => product.showInCatalog !== false);
+  const relatedProducts = selectedProduct?.collectionId
+    ? products.filter((product) => product.collectionId === selectedProduct.collectionId)
+    : catalogProducts;
   const wishlistProducts = products.filter(
     (product) =>
       wishlistIds.includes(product.id)
@@ -474,7 +487,7 @@ export default function App() {
         cartTotal={cartTotal}
         wishlistCount={wishlistIds.length}
         onOpenCart={() => setCartDrawerOpen(true)}
-        products={products}
+        products={catalogProducts}
         onSelectProduct={handleSelectProduct}
       />
 
@@ -486,7 +499,7 @@ export default function App() {
           <>
         {activePage === 'home' && (
           <HomePage
-            products={products}
+            products={products.filter((product) => product.showOnHome !== false)}
             onNavigateToCatalog={(category) =>
               handleNavigate('catalog', category)
             }
@@ -503,6 +516,7 @@ export default function App() {
         {activePage === 'catalog' && (
           <CatalogPage
             products={products}
+            collections={collections}
             initialCategory={activeCategory}
             onOpenQuickView={(product) =>
               setQuickViewProduct(product)
@@ -519,7 +533,7 @@ export default function App() {
             <ProductDetailPage
               key={selectedProduct.id}
               product={selectedProduct}
-              allProducts={products}
+              allProducts={relatedProducts}
               onAddToCart={handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
               isWishlisted={wishlistIds.includes(

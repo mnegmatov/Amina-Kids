@@ -7,6 +7,9 @@ import { supabase } from '../../lib/supabase';
  * an admin editing a product should see exactly what's in the database.
  */
 export interface AdminProductRow {
+  show_on_home?: boolean;
+  show_in_catalog?: boolean;
+  collection_id?: string | null;
   archived_at?: string | null;
   id: string;
   name: string;
@@ -53,6 +56,9 @@ export interface AdminStockSummary {
 
 /** What the create/edit form submits. `id` is omitted on update. */
 export interface AdminProductInput {
+  show_on_home?: boolean;
+  show_in_catalog?: boolean;
+  collection_id?: string | null;
   id: string;
   name: string;
   category_id: string;
@@ -81,6 +87,9 @@ export interface AdminVariantInput {
 }
 
 interface RawProductRow {
+  show_on_home?: boolean;
+  show_in_catalog?: boolean;
+  collection_id?: string | null;
   archived_at?: string | null;
   id: string;
   name: string;
@@ -116,6 +125,9 @@ function toImages(value: unknown): string[] {
 function normalizeProductRow(row: RawProductRow): AdminProductRow {
   return {
     id: row.id,
+    show_on_home: row.show_on_home ?? true,
+    show_in_catalog: row.show_in_catalog ?? true,
+    collection_id: row.collection_id ?? null,
     archived_at: row.archived_at ?? null,
     name: row.name,
     category_id: row.category_id,
@@ -233,7 +245,7 @@ export async function fetchAdminProductVariants(productId: string): Promise<Admi
 
 /** Save the product and its variants in one database transaction. */
 export async function createAdminProduct(product: AdminProductInput, variants: AdminVariantInput[]): Promise<void> {
-  const { error } = await supabase.rpc('save_admin_product', {
+  const { error } = await supabase.rpc('save_admin_product_placement', {
     p_id: product.id, p_product: product, p_variants: variants, p_expected_variants: [], p_create: true,
   });
   if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось создать товар.'), error);
@@ -243,7 +255,7 @@ export async function updateAdminProduct(
   id: string, product: Omit<AdminProductInput, 'id'>, variants: AdminVariantInput[],
   expectedVariants: AdminVariantRow[]
 ): Promise<void> {
-  const { error } = await supabase.rpc('save_admin_product', {
+  const { error } = await supabase.rpc('save_admin_product_placement', {
     p_id: id, p_product: product, p_variants: variants, p_expected_variants: expectedVariants, p_create: false,
   });
   if (error) {

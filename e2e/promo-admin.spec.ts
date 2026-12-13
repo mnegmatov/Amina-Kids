@@ -165,9 +165,26 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect(page.getByText('Промокодов пока нет')).toBeVisible();
   expect(requests.some((entry) => entry.method === 'DELETE' && entry.url.includes('/rest/v1/promo_codes'))).toBe(true);
+  let collections: Array<{ id: string; name: string; cover_url: string }> = [];
+  const collectionId = 'c0000000-0000-4000-8000-000000000010';
+  await page.route('http://127.0.0.1:4173/rest/v1/product_collections**', (route) => {
+    if (route.request().method() === 'POST') {
+      const row = route.request().postDataJSON();
+      collections = [{ id: collectionId, ...row }];
+      return route.fulfill({ status: 201, body: '' });
+    }
+    return route.fulfill({ json: collections });
+  });
+  await page.route('http://127.0.0.1:4173/storage/v1/object/product-images/collections/**',
+    (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route('http://127.0.0.1:4173/storage/v1/object/public/product-images/collections/**',
+    (route) => route.fulfill({ status: 200, contentType: 'image/png', body: '' }));
+  await page.route('http://127.0.0.1:4173/rest/v1/product_variants?**', (route) => route.fulfill({ json: [{
+    id: 1, product_id: 'qa-product', color_name: 'Пудровый', color_hex: '#E2A69B', size: '98', stock_quantity: 5,
+  }] }));
   let archived = false;
   await page.route('http://127.0.0.1:4173/rest/v1/products?**', (route) => route.fulfill({ json: [{
-    id: 'qa-product', name: 'Тестовый товар', category_id: 'girls', price: 100,
+    id: 'qa-product', name: 'Тестовый товар', category_id: 'girls', subcategory: 'Платья', price: 100,
     in_stock: true, images: [], archived_at: archived ? '2026-12-13T00:00:00Z' : null,
   }] }));
   await page.route('http://127.0.0.1:4173/rest/v1/rpc/set_admin_product_archived', (route) => {
@@ -183,6 +200,29 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
   await page.getByRole('button', { name: 'Восстановить', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Архивировать', exact: true })).toBeVisible();
   expect(archived).toBe(false);
+  await page.getByText('Коллекции', { exact: true }).click();
+  await page.getByLabel('Название', { exact: true }).fill('Летняя коллекция');
+  await page.getByLabel('Обложка', { exact: true }).setInputFiles({
+    name: 'cover.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jO/QAAAAASUVORK5CYII=', 'base64'),
+  });
+  await page.getByRole('button', { name: 'Сохранить коллекцию' }).click();
+  await expect(page.getByText('Коллекция сохранена.')).toBeVisible();
+  expect(collections[0]?.cover_url).toContain('/product-images/collections/');
+
+  await page.route('http://127.0.0.1:4173/rest/v1/rpc/save_admin_product_placement', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      p_id: 'qa-product', p_create: false,
+      p_product: { show_on_home: false, show_in_catalog: false, collection_id: collectionId },
+    });
+    return route.fulfill({ json: null });
+  });
+  await page.getByRole('button', { name: 'Редактировать', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'На главной' }).uncheck();
+  await page.getByRole('checkbox', { name: 'В общем каталоге' }).uncheck();
+  await page.getByLabel('Коллекция', { exact: true }).selectOption(collectionId);
+  await page.getByRole('button', { name: 'Сохранить изменения' }).click();
+  await expect(page.getByText('Изменения сохранены.')).toBeVisible();
   expect(consoleErrors).toEqual([]);
 });
 
@@ -221,4 +261,32 @@ test('storefront fits mobile and desktop viewports without horizontal overflow',
     expect(dimensions.bodyWidth).toBeLessThanOrEqual(dimensions.viewportWidth + 1);
     await page.screenshot({ path: testInfo.outputPath(`storefront-${viewport.name}.png`), fullPage: true });
   }
+});
+
+test('storefront separates home, catalog and collection placements', async ({ page }) => {
+  await blockExternalRequests(page);
+  const items = [
+    { id: 'qa-home', name: 'Только главная', show_on_home: true, show_in_catalog: false },
+    { id: 'qa-catalog', name: 'Только каталог', show_on_home: false, show_in_catalog: true },
+    { id: 'qa-album', name: 'Только подборка', show_on_home: false, show_in_catalog: false, collection_id: 'qa-collection' },
+  ].map((item) => ({ ...item, category_id: 'girls', subcategory: 'Платья', price: 100, in_stock: true, images: ['/catalog/look-main.jpg'] }));
+  await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: path.endsWith('/products') ? items : path.endsWith('/product_collections')
+      ? [{ id: 'qa-collection', name: 'Летняя подборка', cover_url: '/catalog/look-main.jpg' }]
+      : [] });
+  });
+  const card = (name: string) => page.getByRole('button', { name: new RegExp('Товар: ' + name) });
+  await page.goto('/');
+  await expect(card('Только главная')).toBeVisible();
+  await expect(card('Только подборка')).toHaveCount(0);
+  await page.goto('/?page=catalog');
+  await expect(card('Только каталог')).toBeVisible();
+  await expect(card('Только главная')).toHaveCount(0);
+  await expect(card('Только подборка')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Летняя подборка' }).click();
+  await expect(card('Только подборка')).toBeVisible();
+  await expect(card('Только каталог')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Весь каталог' }).click();
+  await expect(card('Только каталог')).toBeVisible();
 });
