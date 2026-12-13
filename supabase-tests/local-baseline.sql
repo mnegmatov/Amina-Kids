@@ -44,5 +44,7 @@ create table public.product_reviews (
   id text primary key, product_id text, author text, rating integer, review_date date,
   comment text, verified boolean, created_at timestamptz
 );
+alter table public.products enable row level security;
+create policy "Public can view products" on public.products for select to anon, authenticated using (true);
 grant select on public.products to anon, authenticated;
 grant select, insert on public.product_reviews to anon, authenticated;

@@ -8,6 +8,7 @@ import { AgeGroup, Gender, Product, ProductCategory, ProductColor } from '../typ
  * about the database's naming — only about `Product`.
  */
 interface SupabaseProductRow {
+  archived_at?: string | null;
   id: string;
   name: string;
   category_id: string;
@@ -138,5 +139,5 @@ export async function fetchProductsFromSupabase(): Promise<Product[]> {
   const variants = (variantsResult.data ?? []) as SupabaseVariantRow[];
   const products = (productsResult.data ?? []) as SupabaseProductRow[];
 
-  return products.map((row) => mapSupabaseProductToProduct(row, variants));
+  return products.filter((row) => row.archived_at == null).map((row) => mapSupabaseProductToProduct(row, variants));
 }

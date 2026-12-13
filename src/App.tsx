@@ -9,6 +9,7 @@ import {
 } from './types';
 
 import { PRODUCTS } from './data/products';
+import { isSupabaseConfigured } from './lib/supabase';
 import { fetchProductsFromSupabase } from './lib/products';
 import { validatePromoCode, type PromoDiscount } from './lib/promoCodes';
 import { fetchPrivacyPolicy, type PrivacyPolicy } from './lib/privacyPolicy';
@@ -41,7 +42,7 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   // Product catalog: loaded from Supabase, with the local PRODUCTS array
-  // kept as a fallback if Supabase is unreachable or returns nothing.
+  // used for local demo mode only.
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsUsingFallback, setProductsUsingFallback] = useState(false);
@@ -57,30 +58,23 @@ export default function App() {
 
         if (cancelled) return;
 
-        if (fetched.length > 0) {
-          setProducts(fetched);
-          setProductsUsingFallback(false);
-        } else {
-          // Supabase answered successfully but the tables are empty —
-          // fall back so the catalog still has something to show.
-          setProducts(PRODUCTS);
-          setProductsUsingFallback(true);
-          addToast(
-            'Каталог пока пуст в базе',
-            'Показываем демо-версию товаров',
-            'info'
-          );
+        const demo = !isSupabaseConfigured;
+        setProducts(demo ? PRODUCTS : fetched);
+        setProductsUsingFallback(demo);
+        if (!demo) {
+          const visibleIds = new Set(fetched.map((product) => product.id));
+          setCartItems((current) => current.filter((item) => visibleIds.has(item.product.id)));
         }
       } catch (error) {
         console.error('Failed to load products from Supabase:', error);
 
         if (cancelled) return;
 
-        setProducts(PRODUCTS);
-        setProductsUsingFallback(true);
+        setProducts(isSupabaseConfigured ? [] : PRODUCTS);
+        setProductsUsingFallback(!isSupabaseConfigured);
         addToast(
           'Не удалось загрузить каталог',
-          'Показываем сохранённую версию товаров. Попробуйте обновить страницу позже.',
+          'Попробуйте обновить страницу позже.',
           'info'
         );
       } finally {

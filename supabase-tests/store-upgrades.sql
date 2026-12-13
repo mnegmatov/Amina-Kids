@@ -234,6 +234,21 @@ begin
   if (select stock_quantity from public.product_variants where product_id = v_product) <> 7 then
     raise exception 'Invalid status transition changed stock';
   end if;
+
+  update public.products set archived_at = now() where id = v_product;
+  begin
+    perform * from public.create_order_secure(
+      'QA', v_phone, null, 'Худжанд', null, 'showroom', 'cash', null, null,
+      v_items, gen_random_uuid(), 120.50, v_policy
+    );
+    raise exception 'Archived product could be ordered';
+  exception when invalid_parameter_value then
+    if sqlerrm <> 'Товар снят с продажи. Обновите корзину.' then raise; end if;
+  end;
+  if (select stock_quantity from public.product_variants where product_id = v_product) <> 7
+    or not exists(select 1 from public.order_items where order_id = v_order.order_id and product_id = v_product) then
+    raise exception 'Archiving changed inventory or destroyed order history';
+  end if;
 end;
 $$;
 

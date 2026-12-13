@@ -24,6 +24,9 @@ function publicCheckoutError(error) {
       return json({ message: CHECKOUT_UNAVAILABLE }, 503);
     }
   }
+  if (error?.code === '22023' && error.message === 'Товар снят с продажи. Обновите корзину.') {
+    return json({ error: { message: error.message } }, 400);
+  }
   if (error?.code === '22023') {
     return json({ error: { message: 'Проверьте данные заказа, наличие товаров и способы доставки и оплаты.' } }, 400);
   }

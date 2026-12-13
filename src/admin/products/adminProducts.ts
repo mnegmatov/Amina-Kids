@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase';
  * an admin editing a product should see exactly what's in the database.
  */
 export interface AdminProductRow {
+  archived_at?: string | null;
   id: string;
   name: string;
   category_id: string;
@@ -80,6 +81,7 @@ export interface AdminVariantInput {
 }
 
 interface RawProductRow {
+  archived_at?: string | null;
   id: string;
   name: string;
   category_id: string;
@@ -114,6 +116,7 @@ function toImages(value: unknown): string[] {
 function normalizeProductRow(row: RawProductRow): AdminProductRow {
   return {
     id: row.id,
+    archived_at: row.archived_at ?? null,
     name: row.name,
     category_id: row.category_id,
     subcategory: row.subcategory,
@@ -138,7 +141,7 @@ function normalizeProductRow(row: RawProductRow): AdminProductRow {
 function toFriendlyMessage(error: unknown, fallback: string): string {
   const code = (error as { code?: string } | null)?.code;
   if (code === '23505') return 'Товар с таким ID уже существует. Выберите другой ID.';
-  if (code === '23503') return 'Нельзя выполнить действие: товар связан с другими записями (например, заказами).';
+  if (code === '23503') return 'Товар связан с другими записями. Архивируйте его, чтобы снять с продажи.';
   if (code === '42501' || code === '401') {
     return 'Недостаточно прав. Убедитесь, что ваш аккаунт добавлен в admin_users и в Supabase выполнены нужные RLS-политики.';
   }
@@ -254,4 +257,9 @@ export async function updateAdminProduct(
 export async function deleteAdminProduct(id: string): Promise<void> {
   const { error } = await supabase.rpc('delete_admin_product', { p_id: id });
   if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось удалить товар.'), error);
+}
+
+export async function setAdminProductArchived(id: string, archived: boolean): Promise<void> {
+  const { error } = await supabase.rpc('set_admin_product_archived', { p_id: id, p_archived: archived });
+  if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось изменить статус товара.'), error);
 }

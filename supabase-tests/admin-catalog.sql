@@ -34,15 +34,38 @@ begin
     raise exception 'Negative inventory accepted';
   exception when invalid_parameter_value then null;
   end;
+  perform public.set_admin_product_archived('qa-atomic',true);
+  if not exists(select 1 from public.products where id='qa-atomic' and archived_at is not null) then
+    raise exception 'Archive did not persist';
+  end if;
+  perform public.set_admin_product_archived('qa-atomic',false);
+  if not exists(select 1 from public.products where id='qa-atomic' and archived_at is null) then
+    raise exception 'Restore did not persist';
+  end if;
   perform public.delete_admin_product('qa-atomic');
   if exists(select 1 from public.products where id='qa-atomic') then raise exception 'Delete failed'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','b0000000-0000-4000-8000-000000000002',true);
 do $$ begin
   begin
+    perform public.set_admin_product_archived('qa-atomic',true);
+    raise exception 'Non-admin archive accepted';
+  exception when insufficient_privilege then null;
+  end;
+  begin
     perform public.delete_admin_product('qa-atomic');
     raise exception 'Non-admin delete accepted';
   exception when insufficient_privilege then null;
   end;
+end $$;
+reset role;
+insert into public.products(id, name, price, in_stock, archived_at)
+values ('qa-visible', 'Visible', 1, true, null), ('qa-archived', 'Archived', 1, true, now());
+set local role anon;
+do $$ begin
+  if not exists(select 1 from public.products where id='qa-visible')
+    or exists(select 1 from public.products where id='qa-archived') then
+    raise exception 'Archive visibility for guests is incorrect';
+  end if;
 end $$;
 rollback;

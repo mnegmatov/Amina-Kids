@@ -165,6 +165,24 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect(page.getByText('Промокодов пока нет')).toBeVisible();
   expect(requests.some((entry) => entry.method === 'DELETE' && entry.url.includes('/rest/v1/promo_codes'))).toBe(true);
+  let archived = false;
+  await page.route('http://127.0.0.1:4173/rest/v1/products?**', (route) => route.fulfill({ json: [{
+    id: 'qa-product', name: 'Тестовый товар', category_id: 'girls', price: 100,
+    in_stock: true, images: [], archived_at: archived ? '2026-12-13T00:00:00Z' : null,
+  }] }));
+  await page.route('http://127.0.0.1:4173/rest/v1/rpc/set_admin_product_archived', (route) => {
+    const payload = route.request().postDataJSON();
+    expect(payload).toEqual({ p_id: 'qa-product', p_archived: !archived });
+    archived = payload.p_archived;
+    return route.fulfill({ json: null });
+  });
+  await page.goto('/admin/products');
+  await page.getByRole('button', { name: 'Архивировать', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Восстановить', exact: true })).toBeVisible();
+  expect(archived).toBe(true);
+  await page.getByRole('button', { name: 'Восстановить', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Архивировать', exact: true })).toBeVisible();
+  expect(archived).toBe(false);
   expect(consoleErrors).toEqual([]);
 });
 

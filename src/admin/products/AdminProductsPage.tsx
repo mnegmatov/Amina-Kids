@@ -20,6 +20,7 @@ import {
   fetchAdminProducts,
   fetchAdminProductVariants,
   deleteAdminProduct,
+  setAdminProductArchived,
   AdminProductsError,
 } from './adminProducts';
 import { AdminProductForm } from './AdminProductForm';
@@ -48,6 +49,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   const [successMessage, setSuccessMessage] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
 
@@ -100,6 +102,20 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
     setView({ mode: 'list' });
     setSuccessMessage(message);
     loadProducts();
+  };
+
+  const toggleArchive = async (product: AdminProductListItem) => {
+    setArchivingId(product.id);
+    setError('');
+    try {
+      await setAdminProductArchived(product.id, !product.archived_at);
+      setSuccessMessage(product.archived_at ? 'Товар восстановлен.' : 'Товар скрыт с витрины.');
+      await loadProducts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось изменить статус товара.');
+    } finally {
+      setArchivingId(null);
+    }
   };
 
   const confirmDelete = async () => {
@@ -286,7 +302,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                             p.in_stock ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
                           }`}
                         >
-                          {p.in_stock ? 'В наличии' : 'Нет в наличии'}
+                          {p.archived_at ? 'В архиве' : p.in_stock ? 'В наличии' : 'Нет в наличии'}
                         </span>
                         {p.lowStockVariantCount > 0 && (
                           <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
@@ -303,6 +319,14 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                         >
                           <Pencil className="w-3.5 h-3.5 text-[#7A695D]" />
                           <span>{editLoadingId === p.id ? 'Загрузка...' : 'Редактировать'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={archivingId !== null || deleting}
+                          onClick={() => void toggleArchive(p)}
+                          className="min-h-[44px] px-2 text-xs font-semibold text-[#4A3A0B] underline disabled:opacity-50"
+                        >
+                          {p.archived_at ? 'Восстановить' : 'Архивировать'}
                         </button>
                         <button
                           onClick={() => {
@@ -402,7 +426,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                   p.in_stock ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
                                 }`}
                               >
-                                {p.in_stock ? 'В наличии' : 'Нет в наличии'}
+                                {p.archived_at ? 'В архиве' : p.in_stock ? 'В наличии' : 'Нет в наличии'}
                               </span>
                             </div>
                           </td>
@@ -416,6 +440,14 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                 aria-label="Редактировать"
                               >
                                 <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={archivingId !== null || deleting}
+                                onClick={() => void toggleArchive(p)}
+                                className="min-h-[44px] px-2 text-xs font-semibold text-[#4A3A0B] underline disabled:opacity-50"
+                              >
+                                {p.archived_at ? 'Восстановить' : 'Архивировать'}
                               </button>
                               <button
                                 onClick={() => {
