@@ -480,7 +480,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                 <div className="pt-4 flex flex-col gap-3">
                   {privacyPolicy === undefined && <p role="alert" className="text-xs text-red-700">Не удалось загрузить действующую политику. Обновите страницу перед оформлением заказа.</p>}
-                  {privacyPolicy === null && <p role="alert" className="text-xs text-red-700">Политика конфиденциальности пока не опубликована. Оформление заказа временно недоступно.</p>}
+                  {privacyPolicy === null && <p role="alert" className="text-xs text-red-700">Оформление заказов через сайт пока недоступно. За помощью обратитесь в магазин.</p>}
                   {privacyPolicy && (
                     <PrivacyConsent policy={privacyPolicy} acceptedVersion={acceptedPolicyVersion}
                       onChange={setAcceptedPolicyVersion} disabled={submitting} />

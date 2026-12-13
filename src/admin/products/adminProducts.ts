@@ -228,99 +228,30 @@ export async function fetchAdminProductVariants(productId: string): Promise<Admi
   return (data ?? []) as AdminVariantRow[];
 }
 
-/**
- * Creates a product plus its variants. If the variants insert fails, the
- * just-created product row is rolled back (best-effort) so we don't leave
- * a product with no colors/sizes behind.
- */
-export async function createAdminProduct(
-  product: AdminProductInput,
-  variants: AdminVariantInput[]
-): Promise<void> {
-  const { error: productError } = await supabase.from('products').insert({
-    ...product,
-    in_stock: variants.some((v) => v.stock_quantity > 0),
+/** Save the product and its variants in one database transaction. */
+export async function createAdminProduct(product: AdminProductInput, variants: AdminVariantInput[]): Promise<void> {
+  const { error } = await supabase.rpc('save_admin_product', {
+    p_id: product.id, p_product: product, p_variants: variants, p_expected_variants: [], p_create: true,
   });
-
-  if (productError) {
-    throw new AdminProductsError(toFriendlyMessage(productError, 'Не удалось создать товар.'), productError);
-  }
-
-  if (variants.length > 0) {
-    const { error: variantsError } = await supabase
-      .from('product_variants')
-      .insert(variants.map((v) => ({ ...v, product_id: product.id })));
-
-    if (variantsError) {
-      try {
-        await supabase.from('products').delete().eq('id', product.id);
-      } catch {
-        // Best-effort cleanup only — surfacing variantsError below either way.
-      }
-      throw new AdminProductsError(
-        toFriendlyMessage(variantsError, 'Товар создан, но не удалось сохранить варианты. Попробуйте снова.'),
-        variantsError
-      );
-    }
-  }
+  if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось создать товар.'), error);
 }
 
-/**
- * Updates a product's fields and replaces its full variant set.
- * Replacing (delete-then-insert) instead of diffing is simpler and safe
- * here — variant rows have no meaning outside "current colors/sizes for
- * this product", so there's nothing worth preserving across an edit.
- */
 export async function updateAdminProduct(
-  id: string,
-  product: Omit<AdminProductInput, 'id'>,
-  variants: AdminVariantInput[]
+  id: string, product: Omit<AdminProductInput, 'id'>, variants: AdminVariantInput[],
+  expectedVariants: AdminVariantRow[]
 ): Promise<void> {
-  const { error: productError } = await supabase
-    .from('products')
-    .update({
-      ...product,
-      in_stock: variants.some((v) => v.stock_quantity > 0),
-    })
-    .eq('id', id);
-
-  if (productError) {
-    throw new AdminProductsError(toFriendlyMessage(productError, 'Не удалось сохранить товар.'), productError);
-  }
-
-  const { error: deleteError } = await supabase.from('product_variants').delete().eq('product_id', id);
-
-  if (deleteError) {
-    throw new AdminProductsError(
-      toFriendlyMessage(deleteError, 'Товар сохранён, но не удалось обновить варианты.'),
-      deleteError
-    );
-  }
-
-  if (variants.length > 0) {
-    const { error: insertError } = await supabase
-      .from('product_variants')
-      .insert(variants.map((v) => ({ ...v, product_id: id })));
-
-    if (insertError) {
-      throw new AdminProductsError(
-        toFriendlyMessage(insertError, 'Товар сохранён, но не удалось сохранить новые варианты.'),
-        insertError
-      );
-    }
+  const { error } = await supabase.rpc('save_admin_product', {
+    p_id: id, p_product: product, p_variants: variants, p_expected_variants: expectedVariants, p_create: false,
+  });
+  if (error) {
+    const message = error.code === '40001'
+      ? 'Остатки изменились. Откройте товар заново и повторите изменения.'
+      : toFriendlyMessage(error, 'Не удалось сохранить товар.');
+    throw new AdminProductsError(message, error);
   }
 }
 
 export async function deleteAdminProduct(id: string): Promise<void> {
-  const { error: variantsError } = await supabase.from('product_variants').delete().eq('product_id', id);
-
-  if (variantsError) {
-    throw new AdminProductsError(toFriendlyMessage(variantsError, 'Не удалось удалить варианты товара.'), variantsError);
-  }
-
-  const { error: productError } = await supabase.from('products').delete().eq('id', id);
-
-  if (productError) {
-    throw new AdminProductsError(toFriendlyMessage(productError, 'Не удалось удалить товар.'), productError);
-  }
+  const { error } = await supabase.rpc('delete_admin_product', { p_id: id });
+  if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось удалить товар.'), error);
 }

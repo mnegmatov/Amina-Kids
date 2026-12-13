@@ -1,0 +1,3 @@
+[functions.send-order-telegram]
+# Authentication is enforced by the function using a server-only shared secret.
+verify_jwt = false

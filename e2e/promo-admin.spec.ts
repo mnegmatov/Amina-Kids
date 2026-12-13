@@ -168,6 +168,22 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
   expect(consoleErrors).toEqual([]);
 });
 
+test('storefront shows the public notice and switches to the active order policy', async ({ page }) => {
+  await blockExternalRequests(page);
+  let published = false;
+  await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => route.fulfill({
+    json: route.request().url().includes('/rpc/get_privacy_policy') && published
+      ? [{ version: 'qa-checkout-policy', body: 'Тестовая политика для оформления заказов.' }]
+      : [],
+  }));
+  await page.goto('/?page=privacy');
+  await expect(page.getByText('Оформление заказов на сайте пока недоступно.', { exact: false })).toBeVisible();
+  published = true;
+  await page.reload();
+  await expect(page.getByText('Версия qa-checkout-policy')).toBeVisible();
+  await expect(page.getByText('Тестовая политика для оформления заказов.')).toBeVisible();
+});
+
 test('storefront fits mobile and desktop viewports without horizontal overflow', async ({ page }, testInfo) => {
   await blockExternalRequests(page);
   await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => route.fulfill({ json: [] }));

@@ -255,7 +255,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
     setSubmitting(true);
     try {
       if (isEditing && initialProduct) {
-        await updateAdminProduct(initialProduct.id, productFields, cleanVariants);
+        await updateAdminProduct(initialProduct.id, productFields, cleanVariants, initialVariants ?? []);
       } else {
         await createAdminProduct({ id: trimmedId, ...productFields }, cleanVariants);
       }
