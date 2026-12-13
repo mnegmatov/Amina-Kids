@@ -119,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
   const categories: { label: string; category: ProductCategory; tag: string }[] = [
     { label: 'Девочкам', category: 'girls', tag: 'Платья, костюмы, юбки' },
     { label: 'Мальчикам', category: 'boys', tag: 'Рубашки, шорты, комплекты' },
-    { label: 'Малышам (0–24 мес)', category: 'babies', tag: 'Боди, песочники, ромперы' },
+    { label: 'Малышам', category: 'babies', tag: 'Боди, песочники, ромперы' },
     { label: 'Аксессуары', category: 'accessories', tag: 'Панамки, слюнявчики, пледы' },
   ];
 
@@ -500,7 +500,7 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     </nav>
 
-                    {/* Muslin Categories Card */}
+                    {/* Categories Card */}
                     <div className="bg-[#FAF6F0] p-3 rounded-2xl border border-[#E8E0D5]/70 space-y-2">
                       <div className="flex items-center justify-between px-1">
                         <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#7A695D]">

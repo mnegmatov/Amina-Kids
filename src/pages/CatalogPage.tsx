@@ -60,7 +60,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     accessories: 'Аксессуары',
   };
 
-  const availableSizes = ['56', '62', '68', '74', '80', '86', '92', '98', '104', '110', '116', '122', '128'];
   const availableColors = [
     { name: 'Пудрово-розовый', hex: '#E2A69B' },
     { name: 'Какао', hex: '#4A3A0B' },
@@ -84,15 +83,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       searchQuery: '',
       sortBy: 'popular',
     });
-  };
-
-  const toggleSizeFilter = (size: string) => {
-    setFilters((prev) => ({
-      ...prev,
-      sizes: prev.sizes.includes(size)
-        ? prev.sizes.filter((s) => s !== size)
-        : [...prev.sizes, size],
-    }));
   };
 
   const toggleColorFilter = (colorHex: string) => {
@@ -205,7 +195,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 { id: 'all', label: 'Все модели' },
                 { id: 'girls', label: 'Девочкам' },
                 { id: 'boys', label: 'Мальчикам' },
-                { id: 'babies', label: 'Малышам (0-24 мес)' },
+                { id: 'babies', label: 'Малышам' },
                 { id: 'accessories', label: 'Аксессуары' },
               ].map((cat) => (
                 <li key={cat.id}>
@@ -248,27 +238,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   }`}
                 >
                   {age.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Sizes Grid */}
-          <div className="space-y-2.5 border-t border-[#E8E0D5] pt-4">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A695D]">Размер (Рост)</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {availableSizes.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => toggleSizeFilter(s)}
-                  className={`py-1.5 text-center text-xs rounded-lg transition-all cursor-pointer border ${
-                    filters.sizes.includes(s)
-                      ? 'border-[#4A3A0B] bg-[#4A3A0B] text-white font-bold shadow-sm'
-                      : 'border-[#E8E0D5] text-[#4A3A0B] bg-[#FAF6F0] hover:border-[#E2A69B]'
-                  }`}
-                >
-                  {s}
                 </button>
               ))}
             </div>
@@ -424,26 +393,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       </button>
                     </motion.span>
                   )}
-                  {filters.sizes.map((s) => (
-                    <motion.span
-                      layout
-                      key={s}
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.8 }}
-                      transition={{ duration: 0.15 }}
-                      className="inline-flex items-center gap-1.5 pl-3 pr-1 py-0.5 bg-[#FAF6F0] text-[#4A3A0B] text-xs font-semibold rounded-full border border-[#E8E0D5]"
-                    >
-                      <span>Размер: {s}</span>
-                      <button
-                        onClick={() => toggleSizeFilter(s)}
-                        className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:text-[#E2A69B] cursor-pointer"
-                        aria-label={`Удалить размер ${s}`}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </motion.span>
-                  ))}
                   {filters.colors.map((hex) => (
                     <motion.span
                       layout
@@ -613,7 +562,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 {/* Age */}
                 <div className="space-y-2 pt-4 border-t border-[#E8E0D5]">
                   <label className="text-xs font-bold text-[#4A3A0B] uppercase tracking-wider">
-                    Возраст ребенка
+                    Возраст
                   </label>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {[
@@ -632,28 +581,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                         }`}
                       >
                         {age.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Sizes */}
-                <div className="space-y-2 pt-4 border-t border-[#E8E0D5]">
-                  <label className="text-xs font-bold text-[#4A3A0B] uppercase tracking-wider">
-                    Размер (Рост, см)
-                  </label>
-                  <div className="grid grid-cols-4 gap-2">
-                    {availableSizes.map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => toggleSizeFilter(s)}
-                        className={`py-2 px-1 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          filters.sizes.includes(s)
-                            ? 'bg-[#4A3A0B] text-white border-[#4A3A0B] shadow-sm'
-                            : 'bg-[#FAF6F0] text-[#7A695D] border-[#E8E0D5]'
-                        }`}
-                      >
-                        {s}
                       </button>
                     ))}
                   </div>

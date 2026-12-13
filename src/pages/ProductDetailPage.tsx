@@ -3,7 +3,7 @@ import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { CATEGORIES_INFO } from '../data/products';
 import { isCatalogIllustration } from '../data/catalogImages';
-import { Star, Heart, ShoppingBag, MapPin, Truck, Ruler, Check, ChevronRight, MessageSquare, AlertCircle, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
+import { Star, Heart, ShoppingBag, MapPin, Truck, Check, ChevronRight, MessageSquare, AlertCircle, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { fetchApprovedReviews, submitReview } from '../lib/reviews';
 import { AnimatePresence, motion } from 'motion/react';
@@ -28,7 +28,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onAddToCart,
   onToggleWishlist,
   isWishlisted,
-  onOpenSizeChart,
+  onOpenSizeChart: _onOpenSizeChart,
   onOpenQuickBuy,
   onNavigateToCatalog,
   onSelectProduct,
@@ -37,7 +37,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0] || { name: 'Основной', hex: '#E2A69B' });
-  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0] || '86');
+  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0] || 'Единый');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'desc' | 'composition' | 'shipping' | 'reviews'>('desc');
   const [added, setAdded] = useState(false);
@@ -402,14 +402,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           {/* Size Selection */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-semibold text-[#4A3A0B]">
-              <span>Размер (Рост ребенка, см): <strong className="font-bold">{selectedSize}</strong></span>
-              <button
-                onClick={onOpenSizeChart}
-                className="text-[#E2A69B] hover:text-[#C88B80] font-bold flex items-center gap-1 cursor-pointer transition-colors py-1.5 px-2 -mr-1 rounded-lg hover:bg-[#F8EBE8]/60 min-h-[36px]"
-              >
-                <Ruler className="w-3.5 h-3.5" />
-                Таблица размеров
-              </button>
+              <span>Размер</span>
             </div>
             <div className="flex flex-wrap gap-2">
               {product.sizes.map((s) => {
@@ -738,7 +731,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <div className="flex items-center gap-1.5 text-[11px] text-[#7A695D] mt-0.5">
                     <span className="font-extrabold text-[#4A3A0B]">{formatPrice(product.price)} с.</span>
                     <span>•</span>
-                    <span>{selectedSize} см</span>
+                    <span>{selectedSize}</span>
                   </div>
                 </div>
               </div>

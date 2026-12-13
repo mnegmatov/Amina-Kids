@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Product, ProductColor } from '../types';
-import { X, Heart, ShoppingBag, ShieldCheck, Truck, Ruler, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Heart, ShoppingBag, ShieldCheck, Truck, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { isCatalogIllustration } from '../data/catalogImages';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
@@ -22,7 +22,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onAddToCart,
   onToggleWishlist,
   isWishlisted,
-  onOpenSizeChart,
+  onOpenSizeChart: _onOpenSizeChart,
   onOpenQuickBuy,
 }) => {
   useBodyScrollLock(!!product);
@@ -234,15 +234,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             {/* Sizes */}
             <div className="mb-4">
               <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="font-semibold text-[#33261D]">Размер (Рост в см): <strong className="text-[#4A3A0B] font-bold">{selectedSize}</strong></span>
-                <button
-                  type="button"
-                  onClick={onOpenSizeChart}
-                  className="text-[#E2A69B] hover:text-[#C88B80] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Ruler className="w-3.5 h-3.5" />
-                  Таблица размеров
-                </button>
+                <span className="font-semibold text-[#33261D]">Размер</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 {product.sizes.map((s) => (

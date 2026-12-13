@@ -17,9 +17,9 @@ interface HomePageProps {
 }
 
 const AGE_TABS: { id: '0-2' | '2-5' | '6-10'; label: string }[] = [
-  { id: '0-2', label: '0–2 года · 56–86 см' },
-  { id: '2-5', label: '2–5 лет · 92–110 см' },
-  { id: '6-10', label: '6–10 лет · 116–140 см' },
+  { id: '0-2', label: '0–2 года' },
+  { id: '2-5', label: '2–5 лет' },
+  { id: '6-10', label: '6–10 лет' },
 ];
 
 const BRAND_STANDARDS = [
@@ -74,7 +74,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div
             className="inline-flex items-center gap-1 p-1 bg-[#F2E9DB]/90 rounded-full border border-[#E6DDD0] shadow-2xs overflow-x-auto max-w-full no-scrollbar"
             role="tablist"
-            aria-label="Фильтр по возрасту и росту"
+            aria-label="Фильтр по возрасту"
           >
             {AGE_TABS.map((tab) => {
               const isActive = selectedAge === tab.id;

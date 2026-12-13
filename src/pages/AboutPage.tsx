@@ -28,7 +28,7 @@ export const AboutPage: React.FC = () => {
               <ShieldCheck className="w-4 h-4 text-[#E2A69B]" /> Внимание к деталям и удобству
             </div>
             <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-[#E2A69B]" /> Размеры для детей разных возрастов
+              <Award className="w-4 h-4 text-[#E2A69B]" /> Натуральные и мягкие ткани
             </div>
           </div>
         </div>

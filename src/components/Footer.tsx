@@ -62,7 +62,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   onClick={() => onNavigate('catalog', 'babies')}
                   className="hover:text-[#C88B80] transition-colors py-0.5 cursor-pointer text-left"
                 >
-                  Малышам (0–24 мес)
+                  Малышам
                 </button>
               </li>
               <li>
