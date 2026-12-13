@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
   ArrowLeft,
   Pencil,
@@ -9,9 +10,9 @@ import {
   PackageX,
   ImageOff,
 } from 'lucide-react';
-import { navigate } from '../navigation';
 import { formatPrice } from '../../utils/format';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { AdminShell } from '../AdminShell';
 import {
   AdminProductListItem,
   AdminProductRow,
@@ -35,7 +36,11 @@ type View =
   | { mode: 'create' }
   | { mode: 'edit'; product: AdminProductRow; variants: AdminVariantRow[] };
 
-export const AdminProductsPage: React.FC = () => {
+interface AdminProductsPageProps {
+  user?: User | null;
+}
+
+export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) => {
   const [products, setProducts] = useState<AdminProductListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -127,25 +132,44 @@ export const AdminProductsPage: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [pendingDeleteId, deleting]);
 
-  return (
-    <div className="min-h-screen bg-[#F7F1E5]">
-      <header className="bg-white border-b border-[#E8E0D5]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3 sm:gap-4">
-          <button
-            onClick={() => (view.mode === 'list' ? navigate('/admin') : backToList())}
-            className="flex items-center gap-1.5 text-xs font-bold text-[#7A695D] hover:text-[#33261D] transition-colors min-h-[40px] px-1 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            {view.mode === 'list' ? 'Дашборд' : 'К списку товаров'}
-          </button>
-          <div className="w-px h-5 bg-[#E8E0D5]" />
-          <h1 className="font-serif text-lg font-bold text-[#33261D]">Товары</h1>
-        </div>
-      </header>
+  const headerActions =
+    view.mode === 'list' ? (
+      <button
+        onClick={openCreate}
+        className="flex items-center gap-1.5 min-h-[42px] px-5 py-2.5 bg-[#4A3A0B] text-[#F7F1E5] text-xs font-semibold rounded-full hover:bg-[#2C2008] active:scale-[0.97] transition-all cursor-pointer shadow-xs"
+      >
+        <Plus className="w-4 h-4" />
+        <span>Добавить товар</span>
+      </button>
+    ) : (
+      <button
+        onClick={backToList}
+        className="flex items-center gap-1.5 min-h-[40px] px-4 py-2 bg-white border border-[#E6DDD0] text-xs font-medium text-[#4A3A0B] rounded-full hover:bg-[#FAF6F0] transition-colors cursor-pointer"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" />
+        <span>К списку товаров</span>
+      </button>
+    );
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+  return (
+    <AdminShell
+      activePath="/admin/products"
+      title="Товары"
+      subtitle={
+        view.mode === 'list'
+          ? loading
+            ? 'Загружаем каталог...'
+            : `Моделей в каталоге: ${products.length}`
+          : view.mode === 'create'
+            ? 'Добавление новой модели'
+            : 'Редактирование модели'
+      }
+      user={user}
+      headerActions={headerActions}
+    >
+      <div>
         {successMessage && (
-          <div className="mb-5 flex items-center gap-2 px-4 py-3 rounded-xl bg-green-50 border border-green-200 text-green-700">
+          <div className="mb-5 flex items-center gap-2 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <p className="text-xs font-medium">{successMessage}</p>
           </div>
@@ -169,18 +193,6 @@ export const AdminProductsPage: React.FC = () => {
 
         {view.mode === 'list' && (
           <>
-            <div className="flex items-center justify-between gap-3 mb-5">
-              <p className="text-xs text-[#7A695D]">
-                {loading ? 'Загрузка...' : `Всего товаров: ${products.length}`}
-              </p>
-              <button
-                onClick={openCreate}
-                className="flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 bg-[#4A3A0B] text-white text-xs font-bold rounded-xl hover:bg-[#2C2008] active:scale-[0.99] transition-all cursor-pointer shadow-xs"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Добавить товар</span>
-              </button>
-            </div>
 
             {error && (
               <div className="mb-5 flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600">
@@ -309,7 +321,7 @@ export const AdminProductsPage: React.FC = () => {
                 </div>
 
                 {/* Desktop Table View (>= md) */}
-                <div className="hidden md:block bg-white rounded-2xl border border-[#E8E0D5] shadow-sm overflow-hidden overflow-x-auto">
+                <div className="hidden md:block bg-white rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] overflow-hidden overflow-x-auto">
                   <table className="w-full text-left border-collapse min-w-[860px]">
                     <thead>
                       <tr className="border-b border-[#E8E0D5] bg-[#FAF6F0]">
@@ -427,7 +439,7 @@ export const AdminProductsPage: React.FC = () => {
             )}
           </>
         )}
-      </main>
+      </div>
 
       {pendingDeleteId && (
         <div
@@ -476,6 +488,6 @@ export const AdminProductsPage: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 };

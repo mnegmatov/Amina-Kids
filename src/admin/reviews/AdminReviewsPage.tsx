@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, AlertCircle, CheckCircle2, Star, Check, X, Trash2, MessageSquare } from 'lucide-react';
-import { navigate } from '../navigation';
+import type { User } from '@supabase/supabase-js';
+import { AlertCircle, CheckCircle2, Star, Check, X, Trash2, MessageSquare } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { AdminShell } from '../AdminShell';
 import {
   AdminReview,
   ReviewStatus,
@@ -33,7 +35,11 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-export const AdminReviewsPage: React.FC = () => {
+interface AdminReviewsPageProps {
+  user?: User | null;
+}
+
+export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
   const [reviews, setReviews] = useState<AdminReview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -121,43 +127,45 @@ export const AdminReviewsPage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F7F1E5]">
-      <header className="bg-white border-b border-[#E8E0D5]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3 sm:gap-4">
-          <button
-            onClick={() => navigate('/admin')}
-            className="flex items-center gap-1.5 text-xs font-bold text-[#7A695D] hover:text-[#33261D] transition-colors min-h-[40px] px-1 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Дашборд
-          </button>
-          <div className="w-px h-5 bg-[#E8E0D5]" />
-          <h1 className="font-serif text-lg font-bold text-[#33261D]">Отзывы</h1>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <AdminShell
+      activePath="/admin/reviews"
+      title="Отзывы"
+      subtitle={loading ? 'Загружаем отзывы...' : `Всего отзывов: ${reviews.length}`}
+      user={user}
+    >
+      <div>
         {successMessage && (
-          <div className="mb-5 flex items-center gap-2 px-4 py-3 rounded-xl bg-green-50 border border-green-200 text-green-700">
+          <div className="mb-5 flex items-center gap-2 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <p className="text-xs font-medium">{successMessage}</p>
           </div>
         )}
 
-        <div className="flex items-center gap-2 mb-5 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setFilter(f.id)}
-              className={`px-3.5 py-2 min-h-[40px] whitespace-nowrap rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 ${
-                filter === f.id
-                  ? 'bg-[#4A3A0B] text-white shadow-xs'
-                  : 'bg-white text-[#7A695D] border border-[#E8E0D5] hover:text-[#33261D]'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="mb-5">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#F2E9DB]/90 rounded-full border border-[#E6DDD0] overflow-x-auto max-w-full no-scrollbar">
+            {FILTERS.map((f) => {
+              const isActive = filter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilter(f.id)}
+                  className={`relative px-4 py-2 min-h-[38px] whitespace-nowrap rounded-full text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                    isActive ? 'text-[#F7F1E5]' : 'text-[#4A3A0B]/75 hover:text-[#4A3A0B]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="admin-reviews-filter-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-[#4A3A0B] rounded-full shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{f.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {error && (
@@ -246,7 +254,7 @@ export const AdminReviewsPage: React.FC = () => {
             ))}
           </div>
         )}
-      </main>
+      </div>
 
       {pendingDeleteId && (
         <div
@@ -287,6 +295,6 @@ export const AdminReviewsPage: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </AdminShell>
   );
 };

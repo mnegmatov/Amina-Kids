@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, Loader2, Package, RefreshCw, ShoppingBag, User, X, Printer } from 'lucide-react';
-import { navigate } from '../navigation';
+import type { User } from '@supabase/supabase-js';
+import { ChevronRight, Loader2, Package, RefreshCw, ShoppingBag, User as UserIcon, X, Printer } from 'lucide-react';
 import { formatPrice } from '../../utils/format';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 import { AnimatePresence, motion } from 'motion/react';
+import { AdminShell } from '../AdminShell';
 import {
   AdminOrder,
   AdminOrderItem,
@@ -41,7 +42,11 @@ function shortId(id: string) {
   return `#${id.slice(0, 8).toUpperCase()}`;
 }
 
-export const AdminOrdersPage: React.FC = () => {
+interface AdminOrdersPageProps {
+  user?: User | null;
+}
+
+export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [items, setItems] = useState<AdminOrderItem[]>([]);
@@ -123,40 +128,34 @@ export const AdminOrdersPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F1E5]">
-      <header className="bg-white border-b border-[#E8E0D5]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
-          <button
-            onClick={() => navigate('/admin')}
-            className="flex items-center gap-2 text-xs font-bold text-[#7A695D] hover:text-[#33261D]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Админка
-          </button>
-          <h1 className="font-serif text-lg font-bold text-[#33261D]">Заказы</h1>
-          <button
-            onClick={() => void loadOrders()}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2 border border-[#E8E0D5] rounded-xl text-xs font-bold text-[#7A695D] hover:bg-[#FAF6F0] disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Обновить
-          </button>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <AdminShell
+      activePath="/admin/orders"
+      title="Заказы"
+      subtitle={loading ? 'Загружаем заказы...' : `Всего в списке: ${filteredOrders.length}`}
+      user={user}
+      headerActions={
+        <button
+          onClick={() => void loadOrders()}
+          disabled={loading}
+          className="flex items-center gap-1.5 min-h-[40px] px-4 py-2 bg-white border border-[#E6DDD0] rounded-full text-xs font-medium text-[#4A3A0B] hover:bg-[#FAF6F0] disabled:opacity-50 cursor-pointer transition-colors"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Обновить
+        </button>
+      }
+    >
+      <div>
         <div className="flex flex-col sm:flex-row gap-3 mb-5">
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Поиск по имени, телефону или ID..."
-            className="flex-1 px-4 py-3 min-h-[44px] rounded-xl border border-[#E8E0D5] bg-white text-base sm:text-sm text-[#33261D] outline-none focus:border-[#E2A69B]"
+            className="flex-1 px-4 py-2.5 min-h-[44px] rounded-full border border-[#E6DDD0] bg-white text-base sm:text-sm text-[#4A3A0B] outline-none focus:border-[#E2A69B]"
           />
           <select
             value={filter}
             onChange={(event) => setFilter(event.target.value as 'all' | OrderStatus)}
-            className="px-4 py-3 min-h-[44px] rounded-xl border border-[#E8E0D5] bg-white text-base sm:text-sm text-[#33261D] outline-none cursor-pointer"
+            className="px-4 py-2.5 min-h-[44px] rounded-full border border-[#E6DDD0] bg-white text-base sm:text-sm text-[#4A3A0B] outline-none cursor-pointer"
           >
             <option value="all">Все статусы</option>
             {ORDER_STATUS_OPTIONS.map((status) => (
@@ -166,16 +165,16 @@ export const AdminOrdersPage: React.FC = () => {
         </div>
 
         {error && (
-          <div className="mb-5 bg-white border border-[#E8D1CD] rounded-2xl p-5 text-sm text-[#8D4D47]">
+          <div className="mb-5 bg-white border border-[#E8D1CD] rounded-[22px] p-5 text-sm text-[#8D4D47]">
             <p className="font-bold mb-2">Не удалось загрузить заказы</p>
             <p className="text-xs mb-3 break-words">{error}</p>
-            <button onClick={() => void loadOrders()} className="min-h-[40px] px-4 py-2 rounded-lg bg-[#F8EBE8] text-[#8D4D47] text-xs font-bold cursor-pointer">
+            <button onClick={() => void loadOrders()} className="min-h-[40px] px-4 py-2 rounded-full bg-[#F8EBE8] text-[#8D4D47] text-xs font-bold cursor-pointer">
               Повторить
             </button>
           </div>
         )}
 
-        <div className="bg-white border border-[#E8E0D5] rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-white border border-[#EBE3D6] rounded-[22px] overflow-hidden shadow-[0_2px_10px_rgba(74,58,11,0.025)]">
           {loading ? (
             <div className="py-20 flex justify-center text-[#E2A69B]"><Loader2 className="w-6 h-6 animate-spin" /></div>
           ) : filteredOrders.length === 0 ? (
@@ -270,7 +269,7 @@ export const AdminOrdersPage: React.FC = () => {
             </>
           )}
         </div>
-      </main>
+      </div>
 
       <AnimatePresence>
         {selectedOrder && (
@@ -323,7 +322,7 @@ export const AdminOrdersPage: React.FC = () => {
 
               <div className="p-4 sm:p-5 pb-safe pb-8 sm:pb-6 space-y-5 flex-1">
                 <section>
-                  <div className="flex items-center gap-2 mb-2.5 text-[#33261D]"><User className="w-4 h-4" /><h3 className="text-sm font-bold">Клиент</h3></div>
+                  <div className="flex items-center gap-2 mb-2.5 text-[#33261D]"><UserIcon className="w-4 h-4" /><h3 className="text-sm font-bold">Клиент</h3></div>
                   <div className="bg-[#FAF6F0] rounded-xl p-3.5 sm:p-4 text-sm space-y-1">
                     <p className="font-bold text-[#33261D]">{selectedOrder.full_name}</p>
                     <p className="text-[#7A695D]">{selectedOrder.phone}</p>
@@ -396,6 +395,6 @@ export const AdminOrdersPage: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
-    </div>
+    </AdminShell>
   );
 };

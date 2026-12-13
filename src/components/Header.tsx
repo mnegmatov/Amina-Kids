@@ -8,7 +8,6 @@ import {
   Search,
   Menu,
   X,
-  Sparkles,
   Phone,
   ChevronRight,
   MessageCircle,
@@ -100,13 +99,22 @@ export const Header: React.FC<HeaderProps> = ({
     setSearchQuery('');
   };
 
-  const navLinks: { label: string; page: PageType }[] = [
-    { label: 'Главная', page: 'home' },
+  const navLinks: { label: string; page: PageType; isLooks?: boolean }[] = [
     { label: 'Каталог', page: 'catalog' },
+    { label: 'Образы', page: 'home', isLooks: true },
     { label: 'О бренде', page: 'about' },
-    { label: 'Доставка и оплата', page: 'shipping' },
+    { label: 'Доставка', page: 'shipping' },
     { label: 'Контакты', page: 'contacts' },
   ];
+
+  const handleNavClick = (link: { page: PageType; isLooks?: boolean }) => {
+    onNavigate(link.page);
+    if (link.isLooks) {
+      setTimeout(() => {
+        document.getElementById('shop-the-look')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
 
   const categories: { label: string; category: ProductCategory; tag: string }[] = [
     { label: 'Девочкам', category: 'girls', tag: 'Платья, костюмы, юбки' },
@@ -116,23 +124,15 @@ export const Header: React.FC<HeaderProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-nav border-b border-[#E8E0D5]/80 shadow-[0_2px_12px_rgba(74,58,11,0.03)] transition-all">
-      {/* Announcement Top Bar */}
-      <div className="bg-[#4A3A0B] text-[#F7F1E5] text-[11px] font-medium py-1.5 px-3 sm:px-4 text-center flex items-center justify-center gap-1.5 border-b border-[#E2A69B]/20">
-        <Sparkles className="w-3.5 h-3.5 text-[#E2A69B] shrink-0" aria-hidden="true" />
-        <span className="truncate max-w-[92vw] sm:max-w-none">
-          Бесплатная доставка от 5 000 сомони по Таджикистану • Промокод <strong className="text-[#E2A69B] font-bold">FIRST10</strong> (-10%)
-        </span>
-      </div>
-
+    <header className="sticky top-0 z-40 bg-[#F7F1E5]/92 backdrop-blur-md border-b border-[#E6DDD0]/80 transition-all">
       {/* Main Navbar */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-20">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+        <div className="flex items-center justify-between h-16 sm:h-[72px]">
           {/* Mobile Menu Toggle Button */}
           <div className="flex items-center lg:hidden">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-[#4A3A0B] hover:text-[#E2A69B] active:scale-90 transition-transform cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E2A69B]"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center -ml-2 text-[#4A3A0B] hover:text-[#C88B80] active:scale-90 transition-transform cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E2A69B]"
               aria-label={mobileMenuOpen ? 'Закрыть меню' : 'Открыть главное меню'}
               aria-expanded={mobileMenuOpen}
             >
@@ -165,80 +165,71 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Logo */}
           <div
             onClick={() => onNavigate('home')}
-            className="cursor-pointer flex items-center gap-2.5 sm:gap-3 group select-none py-1"
+            className="cursor-pointer flex items-center gap-2 sm:gap-2.5 group select-none py-1"
             role="button"
             tabIndex={0}
             onKeyDown={(e) => e.key === 'Enter' && onNavigate('home')}
             aria-label="AMINA KIDS на главную"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F8EBE8] flex items-center justify-center border border-[#E2A69B]/40 group-hover:border-[#E2A69B] group-hover:scale-105 transition-all duration-300 shadow-sm p-1 overflow-hidden shrink-0">
-              <img
-                src="/logo-bear.png"
-                alt="Amina Kids Logo"
-                className="w-full h-full object-contain"
-                width={40}
-                height={40}
-              />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-lg sm:text-2xl font-serif tracking-widest text-[#4A3A0B] font-bold uppercase leading-none">
-                Amina <span className="text-[#E2A69B]">Kids</span>
-              </span>
-            </div>
+            <img
+              src="/logo-bear.png"
+              alt="Amina Kids Logo"
+              className="w-7 h-7 sm:w-8 sm:h-8 object-contain transition-transform duration-200 group-hover:scale-105 shrink-0"
+              width={32}
+              height={32}
+            />
+            <span className="text-lg sm:text-[21px] font-serif tracking-[0.08em] text-[#4A3A0B] font-normal uppercase leading-none">
+              Amina Kids
+            </span>
           </div>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-6 xl:gap-8 text-xs font-bold uppercase tracking-wider text-[#4A3A0B]/80" aria-label="Основная навигация">
-            {navLinks.map((link) => (
-              <button
-                key={link.page}
-                onClick={() => onNavigate(link.page)}
-                className={`relative py-2 transition-colors cursor-pointer ${
-                  activePage === link.page
-                    ? 'text-[#4A3A0B] font-extrabold'
-                    : 'text-[#4A3A0B]/70 hover:text-[#E2A69B]'
-                }`}
-              >
-                {link.label}
-                {activePage === link.page && (
-                  <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#E2A69B] rounded-full" />
-                )}
-              </button>
-            ))}
+          <nav className="hidden lg:flex items-center gap-7 text-[13px] font-medium text-[#4A3A0B]/75" aria-label="Основная навигация">
+            {navLinks.map((link) => {
+              const isActive = activePage === link.page;
+              return (
+                <button
+                  key={link.label}
+                  onClick={() => handleNavClick(link)}
+                  className={`relative py-2 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#4A3A0B] font-semibold'
+                      : 'text-[#4A3A0B]/70 hover:text-[#4A3A0B]'
+                  }`}
+                >
+                  {link.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="header-active-nav"
+                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                      className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#E2A69B] rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
           {/* Action Buttons (Search, Wishlist, Cart) */}
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            {/* Desktop Search Trigger */}
+          <div className="flex items-center gap-1 sm:gap-2">
             <button
               onClick={() => setSearchOpen(true)}
-              className="hidden sm:flex items-center gap-2 bg-[#F7F1E5] hover:bg-[#EFE7D8] border border-[#E8E0D5] rounded-full py-1.5 px-3.5 text-xs text-[#7A695D] hover:text-[#4A3A0B] transition-all cursor-pointer min-h-[38px] w-36 md:w-48 group text-left"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#4A3A0B] hover:text-[#C88B80] active:scale-95 transition-all cursor-pointer rounded-full hover:bg-[#EFE7D8]/70"
               aria-label="Открыть поиск товаров"
             >
-              <Search className="w-3.5 h-3.5 text-[#7A695D] group-hover:text-[#E2A69B] transition-colors shrink-0" />
-              <span className="truncate">Поиск товаров...</span>
+              <Search className="w-[19px] h-[19px]" />
             </button>
 
-            {/* Mobile Search Button */}
-            <button
-              onClick={() => setSearchOpen(true)}
-              className="sm:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[#4A3A0B] hover:text-[#E2A69B] active:scale-95 transition-all"
-              aria-label="Поиск товаров"
-            >
-              <Search className="w-5 h-5" />
-            </button>
-
-            {/* Wishlist Button */}
             <button
               onClick={() => onNavigate('wishlist')}
               className={`relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${
                 activePage === 'wishlist'
-                  ? 'text-[#E2A69B] bg-[#F8EBE8]'
-                  : 'text-[#4A3A0B] hover:text-[#E2A69B] hover:bg-[#F8EBE8]/60'
+                  ? 'text-[#C88B80] bg-[#F8EBE8]'
+                  : 'text-[#4A3A0B] hover:text-[#C88B80] hover:bg-[#EFE7D8]/70'
               }`}
               aria-label={`Избранное, товаров: ${wishlistCount}`}
             >
-              <Heart className={`w-5 h-5 transition-transform ${wishlistCount > 0 ? 'text-[#E2A69B] fill-[#E2A69B] scale-105' : ''}`} />
+              <Heart className={`w-[19px] h-[19px] transition-transform ${wishlistCount > 0 ? 'text-[#E2A69B] fill-[#E2A69B]' : ''}`} />
               <AnimatePresence>
                 {wishlistCount > 0 && (
                   <motion.span
@@ -247,7 +238,7 @@ export const Header: React.FC<HeaderProps> = ({
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                    className="absolute top-1 right-1 bg-[#E2A69B] text-white text-[10px] min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center font-bold shadow-sm ring-2 ring-white"
+                    className="absolute top-1.5 right-1 bg-[#E2A69B] text-white text-[10px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
                   >
                     {wishlistCount}
                   </motion.span>
@@ -255,32 +246,27 @@ export const Header: React.FC<HeaderProps> = ({
               </AnimatePresence>
             </button>
 
-            {/* Cart Button */}
+            {/* Minimal Boutique Bag Button with Dusty Rose Count Badge */}
             <button
               onClick={onOpenCart}
-              className="relative flex items-center gap-2 min-h-[44px] py-2 px-3 sm:px-4 rounded-full bg-[#F8EBE8] hover:bg-[#E2A69B] text-[#4A3A0B] hover:text-white transition-all duration-300 border border-[#E2A69B]/40 active:scale-95 shadow-sm group cursor-pointer"
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#4A3A0B] hover:text-[#C88B80] hover:bg-[#EFE7D8]/70 transition-all active:scale-95 cursor-pointer"
               aria-label={`Корзина, товаров: ${cartCount}, сумма: ${formatPrice(cartTotal)} сомони`}
             >
-              <div className="relative flex items-center justify-center">
-                <ShoppingBag className="w-4 h-4 transition-transform group-hover:scale-110" />
-                <AnimatePresence>
-                  {cartCount > 0 && (
-                    <motion.span
-                      key={cartCount}
-                      initial={{ scale: 0.5, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.5, opacity: 0 }}
-                      transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                      className="absolute -top-2.5 -right-2.5 bg-[#4A3A0B] text-[#F7F1E5] text-[10px] min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center font-extrabold shadow-sm ring-2 ring-white"
-                    >
-                      {cartCount}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </div>
-              <span className="hidden sm:inline text-xs font-extrabold uppercase tracking-wider">
-                {cartTotal > 0 ? `${formatPrice(cartTotal)} с.` : 'Корзина'}
-              </span>
+              <ShoppingBag className="w-[20px] h-[20px]" />
+              <AnimatePresence>
+                {cartCount > 0 && (
+                  <motion.span
+                    key={cartCount}
+                    initial={{ scale: 0.5, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.5, opacity: 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+                    className="absolute top-1.5 right-1 bg-[#E2A69B] text-white text-[10px] min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
+                  >
+                    {cartCount}
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </button>
           </div>
         </div>

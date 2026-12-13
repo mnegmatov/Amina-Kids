@@ -471,7 +471,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF6F0] text-[#33261D] font-sans antialiased selection:bg-[#E2A69B] selection:text-white">
+    <div className="min-h-screen flex flex-col bg-[#F7F1E5] text-[#4A3A0B] font-sans antialiased selection:bg-[#E2A69B] selection:text-white">
       {/* Header */}
       <Header
         activePage={activePage}

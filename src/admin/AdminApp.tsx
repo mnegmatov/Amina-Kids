@@ -34,9 +34,6 @@ export default function AdminApp() {
   const pathname = usePathname();
   const isOnLoginPath = pathname === LOGIN_PATH || pathname === `${LOGIN_PATH}/`;
 
-  // Keep the URL in sync with the guarded state — this is what makes a
-  // direct visit to /admin without a session land on the login screen,
-  // and a signed-in admin visiting /admin/login land on the dashboard.
   useEffect(() => {
     if (status === 'signed-out' && !isOnLoginPath) {
       navigate(LOGIN_PATH);
@@ -57,21 +54,20 @@ export default function AdminApp() {
     return <AdminLoginPage />;
   }
 
-  // status === 'admin'
   if (pathname === PRODUCTS_PATH || pathname === `${PRODUCTS_PATH}/`) {
-    return <AdminProductsPage />;
+    return <AdminProductsPage user={user} />;
   }
 
   if (pathname === ORDERS_PATH || pathname === `${ORDERS_PATH}/`) {
-    return <AdminOrdersPage />;
+    return <AdminOrdersPage user={user} />;
   }
 
   if (pathname === PROMO_CODES_PATH || pathname === `${PROMO_CODES_PATH}/`) {
-    return <AdminPromoCodesPage />;
+    return <AdminPromoCodesPage user={user} />;
   }
 
   if (pathname === REVIEWS_PATH || pathname === `${REVIEWS_PATH}/`) {
-    return <AdminReviewsPage />;
+    return <AdminReviewsPage user={user} />;
   }
 
   return <AdminDashboard user={user} />;

@@ -143,15 +143,15 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     (filters.minPrice > 0 || filters.maxPrice < 10000 ? 1 : 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-9 space-y-6 sm:space-y-8">
       {/* Title & Search bar */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E8E0D5] pb-5 sm:pb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E6DDD0] pb-5 sm:pb-6">
         <div>
-          <h1 className="text-2xl sm:text-4xl font-serif text-[#4A3A0B] font-bold tracking-tight">
-            Коллекция одежды AMINA KIDS
+          <h1 className="text-2xl sm:text-4xl font-serif text-[#4A3A0B] font-normal tracking-tight">
+            Коллекция AMINA KIDS
           </h1>
-          <p className="text-xs sm:text-sm text-[#7A695D] mt-1">
-            Найдено <strong className="text-[#4A3A0B] font-bold">{filteredProducts.length}</strong> товаров
+          <p className="text-xs sm:text-sm text-[#7A695D] mt-1 tabular-nums">
+            Найдено <strong className="text-[#4A3A0B] font-semibold">{filteredProducts.length}</strong> моделей
           </p>
         </div>
 
@@ -163,7 +163,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             placeholder="Искать в каталоге..."
             value={filters.searchQuery}
             onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
-            className="w-full pl-9.5 pr-9 py-2.5 bg-white border border-[#E8E0D5] rounded-full text-base sm:text-xs text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] shadow-sm placeholder-[#7A695D]/60 min-h-[44px]"
+            className="w-full pl-9.5 pr-9 py-2.5 bg-white border border-[#E6DDD0] rounded-full text-base sm:text-xs text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] shadow-2xs placeholder-[#7A695D]/60 min-h-[44px]"
           />
           {filters.searchQuery && (
             <button
@@ -180,7 +180,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       {/* Main Grid */}
       <div className="flex flex-col lg:flex-row gap-6 sm:gap-8 items-start">
         {/* Desktop Sidebar Filters */}
-        <aside className="hidden lg:flex w-64 border border-[#E8E0D5] p-5 rounded-2xl flex-col gap-5 bg-white shrink-0 sticky top-24 shadow-sm">
+        <aside className="hidden lg:flex w-64 border border-[#EBE3D6] p-5 rounded-[22px] flex-col gap-5 bg-white shrink-0 sticky top-24 shadow-[0_2px_10px_rgba(74,58,11,0.025)]">
           <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-3.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#4A3A0B] flex items-center gap-2">
               <SlidersHorizontal className="w-4 h-4 text-[#E2A69B]" />

@@ -11,13 +11,12 @@ const catalogIllustrations: Record<string, { name: RegExp; image: string }> = {
 export function getCatalogImages(id: string, name: string, images: string[]): string[] {
   const replacement = catalogIllustrations[id];
   if (replacement?.name.test(name.trim())) {
-    // Keep uploaded product photos when the owner adds them.
     const productPhotos = images.filter((image) => !image.startsWith('https://images.unsplash.com/'));
     return productPhotos.length > 0 ? productPhotos : [replacement.image];
   }
   return images.length > 0 ? images : [PENDING_PRODUCT_PHOTO];
 }
 
-export function isCatalogIllustration(image: string | undefined): boolean {
-  return image?.startsWith('/catalog/') ?? false;
+export function isCatalogIllustration(_image: string | undefined): boolean {
+  return false;
 }

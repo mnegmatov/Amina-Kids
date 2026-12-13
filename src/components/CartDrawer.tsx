@@ -4,7 +4,7 @@ import { CartItem } from '../types';
 import { X, ShoppingBag, Trash2, ArrowRight, Tag, Truck, AlertTriangle } from 'lucide-react';
 import { formatPrice, formatOrderAmount } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useMotionValue, useTransform, animate } from 'motion/react';
 import { checkCartStock, maxPurchasableQty, MAX_CART_QUANTITY, StockStatus } from '../lib/stockCheck';
 
 interface CartDrawerProps {
@@ -94,6 +94,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   useBodyScrollLock(isOpen);
 
+  const dragX = useMotionValue(0);
+  const backdropOpacity = useTransform(dragX, [0, 280], [1, 0.15]);
+
+  useEffect(() => {
+    if (isOpen) {
+      dragX.set(0);
+    }
+  }, [isOpen, dragX]);
+
   const FREE_SHIPPING_THRESHOLD = 5000;
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const discountAmount = getPromoDiscount(subtotal, promoDiscount);
@@ -125,17 +134,37 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       {isOpen && (
         <div className="fixed inset-0 z-50 overflow-hidden">
           {/* Backdrop */}
-          <motion.div
-            onClick={onClose}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="absolute inset-0 bg-[#2C2008]/50 backdrop-blur-xs"
-          />
+          <motion.div style={{ opacity: backdropOpacity }} className="absolute inset-0">
+            <motion.div
+              onClick={onClose}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="absolute inset-0 bg-[#2C2008]/50 backdrop-blur-xs"
+            />
+          </motion.div>
 
       <div className="fixed inset-y-0 right-0 max-w-full flex">
         <motion.div
+          style={{ x: dragX }}
+          drag="x"
+          dragDirectionLock
+          dragConstraints={{ left: 0 }}
+          dragElastic={{ left: 0.04, right: 0.35 }}
+          dragMomentum={false}
+          onDragEnd={(_, info) => {
+            if (info.offset.x > 110 || info.velocity.x > 500) {
+              onClose();
+            } else {
+              animate(dragX, 0, {
+                type: 'spring',
+                duration: 0.38,
+                bounce: 0.12,
+                velocity: info.velocity.x,
+              });
+            }
+          }}
           initial={{ transform: 'translateX(100%)' }}
           animate={{ transform: 'translateX(0%)' }}
           exit={{ transform: 'translateX(100%)' }}
@@ -149,7 +178,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <ShoppingBag className="w-4 h-4" />
               </div>
               <h3 className="text-base font-bold font-serif text-[#33261D] flex items-center">
-                Корзина <span className="text-[11px] font-sans font-bold text-[#E2A69B] bg-[#F8EBE8] px-2 py-0.5 rounded-full ml-2">{cartItems.length}</span>
+                Корзина <span className="text-[11px] font-sans font-bold text-[#E2A69B] bg-[#F8EBE8] px-2 py-0.5 rounded-full ml-2 tabular-nums">{cartItems.length}</span>
               </h3>
             </div>
             <button
@@ -173,19 +202,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       : '🎉 Бесплатная доставка получена!'}
                   </span>
                 </span>
-                <span className="text-[#E2A69B] font-bold">{progressPercent}%</span>
+                <span className="text-[#E2A69B] font-bold tabular-nums">{progressPercent}%</span>
               </div>
               <div className="w-full bg-[#E8E0D5] h-2 rounded-full overflow-hidden">
-                <div
-                  className="bg-[#E2A69B] h-full w-full origin-left transition-transform duration-500 ease-out rounded-full"
-                  style={{ transform: `scaleX(${progressPercent / 100})` }}
+                <motion.div
+                  className="bg-[#E2A69B] h-full w-full origin-left rounded-full"
+                  initial={false}
+                  animate={{ scaleX: progressPercent / 100 }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 28 }}
                 />
               </div>
             </div>
           )}
 
           {/* Item List */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 sm:space-y-4 overscroll-contain">
+          <div className="flex-1 overflow-y-auto touch-pan-y p-4 sm:p-5 space-y-3 sm:space-y-4 overscroll-contain">
             {cartItems.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-[#F7F1E5] flex items-center justify-center text-[#E2A69B]">
@@ -282,19 +313,19 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         <button
                           onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
                           aria-label="Уменьшить количество"
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[#7A695D] hover:text-[#33261D] active:bg-[#FAF6F0] rounded-l-xl transition-colors cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[#7A695D] hover:text-[#33261D] active:bg-[#FAF6F0] active:scale-90 rounded-l-xl transition-all cursor-pointer"
                         >
                           -
                         </button>
-                        <span className="px-2 text-xs font-bold text-[#33261D] min-w-[24px] text-center">{item.quantity}</span>
+                        <span className="px-2 text-xs font-bold text-[#33261D] min-w-[24px] text-center tabular-nums">{item.quantity}</span>
                         <button
                           onClick={() => onUpdateQuantity(item.id, Math.min(item.quantity + 1, maxQty))}
                           disabled={atMax || stock?.isOutOfStock}
                           aria-label="Увеличить количество"
-                          className={`min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold rounded-r-xl transition-colors ${
+                          className={`min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold rounded-r-xl transition-all ${
                             atMax || stock?.isOutOfStock
                               ? 'text-gray-300 cursor-not-allowed'
-                              : 'text-[#7A695D] hover:text-[#33261D] active:bg-[#FAF6F0] cursor-pointer'
+                              : 'text-[#7A695D] hover:text-[#33261D] active:bg-[#FAF6F0] active:scale-90 cursor-pointer'
                           }`}
                           title={atMax ? `Максимум: ${maxQty} шт.` : undefined}
                         >
@@ -302,7 +333,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </button>
                       </div>
 
-                      <div className="text-xs font-extrabold text-[#4A3A0B]">
+                      <div className="text-xs font-extrabold text-[#4A3A0B] tabular-nums">
                         {formatPrice((item.product.price * item.quantity))} сомони
                       </div>
                     </div>
@@ -351,12 +382,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <div className="space-y-1.5 text-xs text-[#7A695D]">
                 <div className="flex justify-between">
                   <span>Сумма заказа:</span>
-                  <span className="font-semibold text-[#33261D]">{formatOrderAmount(subtotal)} сомони</span>
+                  <span className="font-semibold text-[#33261D] tabular-nums">{formatOrderAmount(subtotal)} сомони</span>
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-medium">
                     <span>Скидка по промокоду:</span>
-                    <span>-{formatOrderAmount(discountAmount)} сомони</span>
+                    <span className="tabular-nums">-{formatOrderAmount(discountAmount)} сомони</span>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -371,7 +402,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
                 <div className="flex justify-between text-sm font-extrabold text-[#4A3A0B] pt-2 border-t border-[#E8E0D5]">
                   <span>Итого к оплате:</span>
-                  <span>{formatOrderAmount(total)} сомони</span>
+                  <span className="tabular-nums">{formatOrderAmount(total)} сомони</span>
                 </div>
               </div>
 

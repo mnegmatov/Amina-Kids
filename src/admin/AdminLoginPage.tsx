@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 export const AdminLoginPage: React.FC = () => {
@@ -25,25 +25,28 @@ export const AdminLoginPage: React.FC = () => {
     if (signInError) {
       setError('Неверный email или пароль.');
     }
-    // On success, useAdminAuth's onAuthStateChange listener picks up the
-    // new session automatically and AdminApp re-renders — no navigation
-    // call needed here.
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F1E5] flex items-center justify-center px-4">
-      <div className="w-full max-w-sm bg-white rounded-3xl border border-[#E8E0D5] shadow-sm p-8">
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-[#F8EBE8] text-[#E2A69B] flex items-center justify-center mb-3">
-            <Lock className="w-5 h-5" />
-          </div>
-          <h1 className="font-serif text-xl font-bold text-[#33261D]">Amina Kids Admin</h1>
-          <p className="text-xs text-[#7A695D] mt-1">Вход только для администраторов</p>
+    <div className="min-h-screen bg-[#F7F1E5] flex flex-col items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm bg-white rounded-[26px] border border-[#E6DDD0] shadow-[0_14px_40px_rgba(74,58,11,0.06)] p-7 sm:p-8">
+        <div className="flex flex-col items-center text-center mb-7">
+          <img
+            src="/logo-bear.png"
+            alt="Amina Kids"
+            className="w-12 h-12 object-contain mb-3"
+            width={48}
+            height={48}
+          />
+          <h1 className="font-serif text-2xl font-normal text-[#4A3A0B] tracking-tight">
+            Amina Kids Admin
+          </h1>
+          <p className="text-xs text-[#7A695D] mt-1">Вход для команды бутика</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-[11px] font-bold text-[#7A695D] uppercase tracking-wide mb-1.5">
+            <label className="block text-[11px] font-semibold text-[#7A695D] uppercase tracking-wider mb-1.5">
               Email
             </label>
             <input
@@ -52,13 +55,13 @@ export const AdminLoginPage: React.FC = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@aminakids.tj"
-              className="w-full px-4 py-2.5 rounded-xl border border-[#E8E0D5] text-sm text-[#33261D] focus:outline-none focus:border-[#E2A69B] transition-colors"
+              className="w-full px-4 py-2.5 min-h-[44px] rounded-2xl border border-[#E6DDD0] bg-[#FAF6F0]/40 text-sm text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] focus:bg-white transition-colors"
               autoComplete="username"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-[#7A695D] uppercase tracking-wide mb-1.5">
+            <label className="block text-[11px] font-semibold text-[#7A695D] uppercase tracking-wider mb-1.5">
               Пароль
             </label>
             <input
@@ -67,13 +70,13 @@ export const AdminLoginPage: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full px-4 py-2.5 rounded-xl border border-[#E8E0D5] text-sm text-[#33261D] focus:outline-none focus:border-[#E2A69B] transition-colors"
+              className="w-full px-4 py-2.5 min-h-[44px] rounded-2xl border border-[#E6DDD0] bg-[#FAF6F0]/40 text-sm text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] focus:bg-white transition-colors"
               autoComplete="current-password"
             />
           </div>
 
           {error && (
-            <p className="text-[11px] font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+            <p className="text-[11px] font-medium text-red-600 bg-red-50 border border-red-200 rounded-2xl px-3.5 py-2.5">
               {error}
             </p>
           )}
@@ -81,11 +84,21 @@ export const AdminLoginPage: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3 bg-[#4A3A0B] text-white text-xs font-bold rounded-xl hover:bg-[#2C2008] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full min-h-[46px] py-3 bg-[#4A3A0B] text-[#F7F1E5] text-xs font-semibold rounded-full hover:bg-[#2C2008] active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
             {submitting ? 'Входим...' : 'Войти'}
           </button>
         </form>
+
+        <div className="mt-6 pt-5 border-t border-[#EFE7D8] text-center">
+          <a
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7A695D] hover:text-[#4A3A0B] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Вернуться в магазин</span>
+          </a>
+        </div>
       </div>
     </div>
   );

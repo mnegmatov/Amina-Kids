@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Product, ProductCategory, ProductColor } from '../types';
 import { CATEGORIES_INFO } from '../data/products';
 import { ProductCard } from '../components/ProductCard';
-import { Sparkles, ArrowRight, ShieldCheck, Heart, Truck, RefreshCw } from 'lucide-react';
+import { ShopTheLook } from '../components/ShopTheLook';
+import { ArrowRight, ShieldCheck, Heart, Truck, RefreshCw } from 'lucide-react';
 
 interface HomePageProps {
   products: Product[];
@@ -14,6 +16,35 @@ interface HomePageProps {
   onSelectProduct: (product: Product) => void;
 }
 
+const AGE_TABS: { id: '0-2' | '2-5' | '6-10'; label: string }[] = [
+  { id: '0-2', label: '0–2 года · 56–86 см' },
+  { id: '2-5', label: '2–5 лет · 92–110 см' },
+  { id: '6-10', label: '6–10 лет · 116–140 см' },
+];
+
+const BRAND_STANDARDS = [
+  {
+    icon: ShieldCheck,
+    title: 'Хлопковые ткани',
+    description: 'Натуральный состав и мягкие фактуры в каждой модели.',
+  },
+  {
+    icon: Heart,
+    title: 'Безопасные швы',
+    description: 'Плоские наружные швы и отсутствие колючих ярлыков.',
+  },
+  {
+    icon: Truck,
+    title: 'Доставка по стране',
+    description: 'Быстрая отправка по Таджикистану и самовывоз в Худжанде.',
+  },
+  {
+    icon: RefreshCw,
+    title: 'Примерка до оплаты',
+    description: 'Заказывайте смежные размеры и оплачивайте только то, что подошло.',
+  },
+];
+
 export const HomePage: React.FC<HomePageProps> = ({
   products,
   onNavigateToCatalog,
@@ -23,297 +54,174 @@ export const HomePage: React.FC<HomePageProps> = ({
   wishlistIds,
   onSelectProduct,
 }) => {
-  const [selectedAge, setSelectedAge] = useState<'all' | '0-2' | '2-5' | '6-10'>('all');
+  const [selectedAge, setSelectedAge] = useState<'0-2' | '2-5' | '6-10'>('2-5');
 
-  const featuredProducts = products.filter((p) => p.isHit || p.isNew).slice(0, 8);
-  const filteredWizardProducts = selectedAge === 'all'
-    ? featuredProducts
-    : products.filter((p) => p.ageGroup === selectedAge).slice(0, 4);
+  const ageFiltered = products.filter((p) => p.ageGroup === selectedAge).slice(0, 4);
+  const displayProducts = ageFiltered.length > 0 ? ageFiltered : products.slice(0, 4);
 
   return (
-    <div className="space-y-12 sm:space-y-16 pb-16">
-      {/* Hero Banner */}
-      <section className="relative bg-[#FBF9F5] rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E8E0D5]/80 mx-3 sm:mx-6 lg:mx-8 mt-3 sm:mt-6 shadow-[0_4px_24px_rgba(74,58,11,0.04)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-18 grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 items-center">
-          <div className="space-y-4 sm:space-y-6 z-10">
-            {/* Pill Tag */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-white rounded-full border border-[#E8E0D5] text-[11px] sm:text-xs font-bold uppercase tracking-wider text-[#4A3A0B] shadow-xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#E2A69B]" />
-              <span>Коллекция Весна–Лето 2026</span>
-            </div>
+    <div className="pb-16 sm:pb-20">
+      {/* 1. Interactive Shop the Look Hero */}
+      <ShopTheLook
+        products={products}
+        onAddToCart={onAddToCart}
+        onSelectProduct={onSelectProduct}
+      />
 
-            <h1 className="text-2xl sm:text-4xl lg:text-5xl font-serif text-[#4A3A0B] leading-[1.2] font-bold tracking-tight">
-              Забота и нежность в каждой детали одежды вашего малыша
-            </h1>
-
-            <p className="text-xs sm:text-base text-[#7A695D] max-w-lg leading-relaxed">
-              Детская одежда из хлопка для повседневных прогулок, игр и отдыха.
-            </p>
-
-            {/* CTAs */}
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
-              <button
-                onClick={() => onNavigateToCatalog()}
-                className="min-h-[48px] px-6 sm:px-8 py-3.5 bg-[#4A3A0B] hover:bg-[#33261D] active:scale-[0.98] text-[#F7F1E5] text-xs font-bold uppercase tracking-wider rounded-full shadow-md hover:shadow-lg transition-all flex items-center gap-2.5 group cursor-pointer"
-              >
-                <span>Смотреть каталог</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              <button
-                onClick={() => onNavigateToCatalog('girls')}
-                className="min-h-[48px] px-5 sm:px-6 py-3.5 bg-white text-[#4A3A0B] hover:bg-[#FAF6F0] active:scale-[0.98] text-xs font-bold uppercase tracking-wider rounded-full border border-[#E8E0D5] shadow-xs transition-all cursor-pointer"
-              >
-                Новинки для девочек
-              </button>
-            </div>
-
-            {/* Quick Category Shortcuts on Mobile */}
-            <div className="pt-2">
-              <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#7A695D] mb-2">
-                Быстрый переход к разделам:
-              </p>
-              <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                {[
-                  { cat: 'girls', label: 'Девочкам' },
-                  { cat: 'boys', label: 'Мальчикам' },
-                  { cat: 'babies', label: 'Малышам 0-24 мес' },
-                  { cat: 'accessories', label: 'Аксессуары' },
-                ].map((item) => (
-                  <button
-                    key={item.cat}
-                    onClick={() => onNavigateToCatalog(item.cat as ProductCategory)}
-                    className="px-3 py-1.5 bg-white/90 hover:bg-[#F8EBE8] text-[#4A3A0B] text-xs font-semibold rounded-full border border-[#E8E0D5] shadow-xs active:scale-95 transition-all cursor-pointer"
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Quick Benefits Badges */}
-            <div className="pt-4 sm:pt-5 border-t border-[#E8E0D5]/70 grid grid-cols-3 gap-2 sm:gap-4 text-[10px] sm:text-[11px] text-[#4A3A0B] font-semibold">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-                <span>Хлопковые ткани</span>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Truck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-                <span>По Таджикистану</span>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <RefreshCw className="w-4 h-4 text-[#E2A69B] shrink-0" />
-                <span>Примерка до оплаты</span>
-              </div>
-            </div>
+      {/* 2. Tactile Age & Height Capsule Selector + 4-Card Showcase */}
+      <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-7 sm:mt-9">
+        <div className="flex justify-center mb-6 sm:mb-7">
+          <div
+            className="inline-flex items-center gap-1 p-1 bg-[#F2E9DB]/90 rounded-full border border-[#E6DDD0] shadow-2xs overflow-x-auto max-w-full no-scrollbar"
+            role="tablist"
+            aria-label="Фильтр по возрасту и росту"
+          >
+            {AGE_TABS.map((tab) => {
+              const isActive = selectedAge === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setSelectedAge(tab.id)}
+                  className={`relative min-h-[38px] px-4 sm:px-5 py-1.5 rounded-full text-xs font-medium transition-colors duration-200 cursor-pointer shrink-0 active:scale-[0.97] ${
+                    isActive ? 'text-[#F7F1E5]' : 'text-[#4A3A0B]/80 hover:text-[#4A3A0B]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="home-age-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-[#4A3A0B] rounded-full shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          {/* Hero Banner Image */}
-          <div className="relative">
-            <div className="relative aspect-[4/3] sm:aspect-[16/11] rounded-2xl sm:rounded-3xl overflow-hidden shadow-lg border-2 sm:border-4 border-white bg-[#FAF6F0]">
-              <img
-                src="/editorial/hero.jpg"
-                alt="Детская одежда на вешалках"
-                className="w-full h-full object-cover"
-                loading="eager"
-              />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={selectedAge}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          >
+            <div
+              className={`grid grid-cols-2 gap-3.5 sm:gap-5 ${
+                displayProducts.length === 3
+                  ? 'lg:grid-cols-3'
+                  : displayProducts.length <= 2
+                    ? 'lg:grid-cols-2 max-w-2xl mx-auto'
+                    : 'lg:grid-cols-4'
+              }`}
+            >
+              {displayProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  onOpenQuickView={onOpenQuickView}
+                  onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz)}
+                  onToggleWishlist={onToggleWishlist}
+                  isWishlisted={wishlistIds.includes(product.id)}
+                  onSelectProduct={onSelectProduct}
+                />
+              ))}
             </div>
+          </motion.div>
+        </AnimatePresence>
 
-            {/* Floating Card Overlay */}
-            <div className="absolute -bottom-3 sm:-bottom-5 -left-1 sm:-left-5 flex items-center gap-3 p-3 sm:p-4 bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-[#E8E0D5] max-w-xs animate-fade-in">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] shrink-0">
-                <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-[#4A3A0B]">Доставка по всему Таджикистану</h4>
-                <p className="text-[10px] text-[#7A695D]">Самовывоз в Худжанде</p>
-              </div>
-            </div>
-          </div>
+        <div className="flex justify-center mt-7">
+          <button
+            type="button"
+            onClick={() => onNavigateToCatalog()}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-white border border-[#E6DDD0] text-xs font-medium text-[#4A3A0B] hover:border-[#4A3A0B] hover:bg-[#FAF6F0] active:scale-[0.97] transition-all cursor-pointer shadow-2xs group"
+          >
+            <span>Смотреть весь каталог</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </button>
         </div>
       </section>
 
-      {/* Categories Grid */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 sm:mb-8 gap-2 sm:gap-4">
+      {/* 3. Editorial Categories */}
+      <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-14 sm:mt-20">
+        <div className="flex items-end justify-between mb-5 sm:mb-7 gap-4">
           <div>
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#E2A69B]">Категории</span>
-            <h2 className="text-xl sm:text-3xl font-serif font-bold text-[#4A3A0B] mt-0.5">
-              Популярные разделы
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C88B80]">
+              Коллекции
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-serif font-normal text-[#4A3A0B] mt-0.5">
+              Разделы каталога
             </h2>
           </div>
           <button
+            type="button"
             onClick={() => onNavigateToCatalog()}
-            className="text-xs font-bold text-[#E2A69B] hover:text-[#C88B80] flex items-center gap-1 group self-start sm:self-auto cursor-pointer p-1"
+            className="text-xs font-medium text-[#7A695D] hover:text-[#4A3A0B] flex items-center gap-1 group cursor-pointer transition-colors"
           >
-            <span>Весь каталог</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            <span>Все категории</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
           {CATEGORIES_INFO.map((cat) => (
             <div
               key={cat.id}
               onClick={() => onNavigateToCatalog(cat.id as ProductCategory)}
-              className="group relative aspect-[4/5] rounded-2xl sm:rounded-3xl overflow-hidden cursor-pointer shadow-sm border border-[#E8E0D5]/80 hover:shadow-xl transition-all duration-300 select-none bg-[#FAF6F0]"
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onNavigateToCatalog(cat.id as ProductCategory);
+                }
+              }}
+              className="group relative aspect-[4/5] rounded-[22px] overflow-hidden cursor-pointer border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.03)] hover:shadow-[0_14px_28px_rgba(74,58,11,0.09)] transition-all duration-200 active:scale-[0.985] select-none bg-[#EFE7D8]"
             >
               <img
                 src={cat.image}
                 alt={cat.title}
-                className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
                 loading="lazy"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent flex flex-col justify-end p-3.5 sm:p-5 text-white">
-                <h3 className="text-base sm:text-xl font-bold font-serif mb-0.5 group-hover:text-[#F8EBE8] transition-colors leading-tight">
+              <div className="absolute inset-0 bg-gradient-to-t from-[#2C2008]/75 via-[#2C2008]/15 to-transparent flex flex-col justify-end p-3.5 sm:p-4 text-white">
+                <h3 className="text-base sm:text-lg font-serif font-normal leading-tight">
                   {cat.title}
                 </h3>
-                <p className="text-[11px] sm:text-xs text-white/80 line-clamp-1 leading-tight hidden xs:block">{cat.subtitle}</p>
-                <div className="mt-2 inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-[#E2A69B] group-hover:underline">
-                  Смотреть коллекцию <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                </div>
+                <p className="text-[11px] text-white/80 line-clamp-1 mt-0.5 hidden sm:block">
+                  {cat.subtitle}
+                </p>
               </div>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Age Wizard Selector */}
-      <section className="bg-[#FAF6F0] py-8 sm:py-12 border-y border-[#E8E0D5]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="text-center max-w-xl mx-auto mb-6 sm:mb-8 space-y-1.5">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#E2A69B]">Быстрый подбор</span>
-            <h2 className="text-xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">
-              Выберите возраст ребенка
-            </h2>
-            <p className="text-xs text-[#7A695D]">
-              Мы отфильтруем лучшие модельки с удобными застежками и безопасными швами
-            </p>
-          </div>
-
-          <div className="flex gap-2 sm:gap-3 overflow-x-auto pb-2 sm:pb-0 sm:flex-wrap sm:justify-center mb-6 sm:mb-8 scrollbar-none">
-            {[
-              { id: 'all', label: 'Все возрасты' },
-              { id: '0-2', label: 'Малыши (0–2 года)' },
-              { id: '2-5', label: 'Дети (2–5 лет)' },
-              { id: '6-10', label: 'Дети (6–10 лет)' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setSelectedAge(tab.id as any)}
-                className={`min-h-[44px] px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl text-xs font-bold transition-all shadow-sm shrink-0 cursor-pointer ${
-                  selectedAge === tab.id
-                    ? 'bg-[#4A3A0B] text-white shadow-md'
-                    : 'bg-white text-[#4A3A0B] hover:bg-[#F7F1E5] border border-[#E8E0D5]'
-                }`}
+      {/* 4. Calm Boutique Standards */}
+      <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-14 sm:mt-20">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          {BRAND_STANDARDS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="bg-white p-5 rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] space-y-2.5"
               >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-            {filteredWizardProducts.map((p) => (
-              <ProductCard
-                key={p.id}
-                product={p}
-                onOpenQuickView={onOpenQuickView}
-                onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz)}
-                onToggleWishlist={onToggleWishlist}
-                isWishlisted={wishlistIds.includes(p.id)}
-                onSelectProduct={onSelectProduct}
-              />
-            ))}
-          </div>
+                <div className="w-10 h-10 rounded-full bg-[#F8EBE8] flex items-center justify-center text-[#C88B80]">
+                  <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                </div>
+                <h3 className="font-semibold text-[13px] text-[#4A3A0B]">{item.title}</h3>
+                <p className="text-xs text-[#7A695D] leading-relaxed">{item.description}</p>
+              </div>
+            );
+          })}
         </div>
       </section>
-
-      {/* Featured Products */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 sm:mb-8 gap-2 sm:gap-4">
-          <div>
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#E2A69B]">Хиты и новинки</span>
-            <h2 className="text-xl sm:text-3xl font-serif font-bold text-[#4A3A0B] mt-0.5">
-              Популярные модели
-            </h2>
-          </div>
-          <button
-            onClick={() => onNavigateToCatalog()}
-            className="text-xs font-bold text-[#E2A69B] hover:text-[#C88B80] flex items-center gap-1 group self-start sm:self-auto cursor-pointer p-1"
-          >
-            <span>Смотреть все</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-          {featuredProducts.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              onOpenQuickView={onOpenQuickView}
-              onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz)}
-              onToggleWishlist={onToggleWishlist}
-              isWishlisted={wishlistIds.includes(product.id)}
-              onSelectProduct={onSelectProduct}
-            />
-          ))}
-        </div>
-      </section>
-
-      {/* Why Choose AMINA KIDS */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="bg-[#FAF6F0] rounded-2xl sm:rounded-3xl p-6 sm:p-12 border border-[#E8E0D5]/80 shadow-xs">
-          <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10 space-y-1.5">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#E2A69B]">Наши стандарты</span>
-            <h2 className="text-xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Почему выбирают AMINA KIDS</h2>
-            <p className="text-xs text-[#7A695D]">Мы шьем одежду так, как шили бы для собственных детей</p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            <div className="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl shadow-[0_2px_10px_rgba(74,58,11,0.03)] border border-[#E8E0D5]/80 space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] border border-[#E2A69B]/30">
-                <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <h3 className="font-bold text-sm text-[#4A3A0B]">Хлопковые ткани</h3>
-              <p className="text-xs text-[#7A695D] leading-relaxed">
-                Материал и состав указаны в карточке каждой модели.
-              </p>
-            </div>
-
-            <div className="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl shadow-[0_2px_10px_rgba(74,58,11,0.03)] border border-[#E8E0D5]/80 space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] border border-[#E2A69B]/30">
-                <Heart className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
-              </div>
-              <h3 className="font-bold text-sm text-[#4A3A0B]">Безопасные швы</h3>
-              <p className="text-xs text-[#7A695D] leading-relaxed">
-                Плоские наружные швы и отсутствие колючих ярлыков защищают чувствительную кожу.
-              </p>
-            </div>
-
-            <div className="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl shadow-[0_2px_10px_rgba(74,58,11,0.03)] border border-[#E8E0D5]/80 space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] border border-[#E2A69B]/30">
-                <Truck className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <h3 className="font-bold text-sm text-[#4A3A0B]">Быстрая доставка</h3>
-              <p className="text-xs text-[#7A695D] leading-relaxed">
-                Доставляем по всему Таджикистану. Самовывоз из магазина доступен только в Худжанде.
-              </p>
-            </div>
-
-            <div className="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl shadow-[0_2px_10px_rgba(74,58,11,0.03)] border border-[#E8E0D5]/80 space-y-3 hover:shadow-[0_8px_24px_rgba(74,58,11,0.06)] transition-all">
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B] border border-[#E2A69B]/30">
-                <RefreshCw className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <h3 className="font-bold text-sm text-[#4A3A0B]">Примерка до оплаты</h3>
-              <p className="text-xs text-[#7A695D] leading-relaxed">
-                Заказывайте смежные размеры и оплачивайте курьеру только то, что идеально подошло.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
     </div>
   );
 };
