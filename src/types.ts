@@ -30,6 +30,7 @@ export interface Product {
   discount?: number; // e.g. 15 for 15%
   colors: ProductColor[];
   sizes: string[];
+  sizesByColor?: Readonly<Record<string, readonly string[]>>;
   images: string[];
   description: string;
   composition: string; // e.g. "100% хлопок"

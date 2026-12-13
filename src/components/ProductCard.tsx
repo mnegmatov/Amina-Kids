@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Product, ProductColor } from '../types';
 import { Heart, Check } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { getProductSizes } from '../utils/productSizes';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface ProductCardProps {
@@ -26,7 +27,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     product.colors[0] ?? FALLBACK_COLOR
   );
-  const [selectedSize] = useState<string>(product.sizes[0] ?? 'Стандарт');
+  const selectedSize = getProductSizes(product, selectedColor.name)[0] ?? 'Стандарт';
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [added, setAdded] = useState(false);
 

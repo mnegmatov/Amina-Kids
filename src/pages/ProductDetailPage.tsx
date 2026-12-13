@@ -5,6 +5,7 @@ import { CATEGORIES_INFO } from '../data/products';
 import { isCatalogIllustration } from '../data/catalogImages';
 import { Star, Heart, ShoppingBag, MapPin, Truck, Check, ChevronRight, MessageSquare, AlertCircle, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { formatSizeLabel, getProductSizes } from '../utils/productSizes';
 import { fetchApprovedReviews, submitReview } from '../lib/reviews';
 import { AnimatePresence, motion } from 'motion/react';
 
@@ -37,7 +38,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0] || { name: 'Основной', hex: '#E2A69B' });
-  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0] || 'Единый');
+  const [sizeChoice, setSizeChoice] = useState('');
+  const sizeOptions = getProductSizes(product, selectedColor.name);
+  const selectedSize = sizeOptions.includes(sizeChoice) ? sizeChoice : (sizeOptions[0] ?? 'Единый');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'desc' | 'composition' | 'shipping' | 'reviews'>('desc');
   const [added, setAdded] = useState(false);
@@ -46,7 +49,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   useEffect(() => {
     setActiveImageIndex(0);
     if (product.colors.length > 0) setSelectedColor(product.colors[0]);
-    if (product.sizes.length > 0) setSelectedSize(product.sizes[0]);
+    setSizeChoice('');
     setQuantity(1);
   }, [product.id]);
 
@@ -405,19 +408,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <span>Размер</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {product.sizes.map((s) => {
+              {sizeOptions.map((s) => {
                 const isSelected = selectedSize === s;
                 return (
                   <button
                     key={s}
-                    onClick={() => setSelectedSize(s)}
+                    onClick={() => setSizeChoice(s)}
+                    aria-pressed={isSelected}
                     className={`min-w-[48px] min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-[#4A3A0B] text-white shadow-sm'
                         : 'bg-[#FAF6F0] text-[#4A3A0B] border border-[#E8E0D5] hover:border-[#E2A69B]'
                     }`}
                   >
-                    {s}
+                    {formatSizeLabel(s)}
                   </button>
                 );
               })}
@@ -731,7 +735,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <div className="flex items-center gap-1.5 text-[11px] text-[#7A695D] mt-0.5">
                     <span className="font-extrabold text-[#4A3A0B]">{formatPrice(product.price)} с.</span>
                     <span>•</span>
-                    <span>{selectedSize}</span>
+                    <span>{formatSizeLabel(selectedSize)}</span>
                   </div>
                 </div>
               </div>

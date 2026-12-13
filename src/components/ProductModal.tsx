@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Product, ProductColor } from '../types';
 import { X, Heart, ShoppingBag, ShieldCheck, Truck, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { formatSizeLabel, getProductSizes } from '../utils/productSizes';
 import { isCatalogIllustration } from '../data/catalogImages';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { AnimatePresence, motion } from 'motion/react';
@@ -29,7 +30,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<ProductColor | null>(null);
-  const [selectedSize, setSelectedSize] = useState<string>('');
+  const [sizeChoice, setSizeChoice] = useState('');
+  const sizeOptions = product ? getProductSizes(product, selectedColor?.name) : [];
+  const selectedSize = sizeOptions.includes(sizeChoice) ? sizeChoice : (sizeOptions[0] ?? 'Единый');
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
 
@@ -37,7 +40,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     if (product) {
       setActiveImageIndex(0);
       setSelectedColor(product.colors[0]);
-      setSelectedSize(product.sizes[0]);
+      setSizeChoice('');
       setQuantity(1);
       setAdded(false);
     }
@@ -237,18 +240,19 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <span className="font-semibold text-[#33261D]">Размер</span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {product.sizes.map((s) => (
+                {sizeOptions.map((s) => (
                   <button
                     key={s}
                     type="button"
-                    onClick={() => setSelectedSize(s)}
+                    onClick={() => setSizeChoice(s)}
+                    aria-pressed={selectedSize === s}
                     className={`min-w-[44px] min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       selectedSize === s
                         ? 'bg-[#4A3A0B] text-white shadow-xs'
                         : 'bg-[#FAF6F0] text-[#33261D] border border-[#E8E0D5] hover:border-[#E2A69B]'
                     }`}
                   >
-                    {s}
+                    {formatSizeLabel(s)}
                   </button>
                 ))}
               </div>

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, X } from 'lucide-react';
 import { Product, ProductColor } from '../types';
 import { formatPrice } from '../utils/format';
+import { getProductSizes } from '../utils/productSizes';
 
 interface ShopTheLookProps {
   products: Product[];
@@ -129,7 +130,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
   const handleQuickAdd = (pin: ResolvedLookPin, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const color = getSelectedColor(pin);
-    const size = pin.product.sizes[0] || 'Стандарт';
+    const size = getProductSizes(pin.product, color.name)[0] ?? 'Стандарт';
     onAddToCart(pin.product, color, size);
     setAddedPins((prev) => ({ ...prev, [pin.id]: true }));
     setTimeout(() => {

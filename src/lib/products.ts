@@ -79,12 +79,16 @@ export function mapSupabaseProductToProduct(
 
   const colorsByName = new Map<string, ProductColor>();
   const sizes = new Set<string>();
+  const sizesByColor = new Map<string, Set<string>>();
 
   for (const v of variants) {
     if (!colorsByName.has(v.color_name)) {
       colorsByName.set(v.color_name, { name: v.color_name, hex: v.color_hex });
     }
     sizes.add(v.size);
+    const colorSizes = sizesByColor.get(v.color_name) ?? new Set<string>();
+    colorSizes.add(v.size);
+    sizesByColor.set(v.color_name, colorSizes);
   }
 
   // A product with no variants yet shouldn't break color/size pickers in
@@ -109,6 +113,9 @@ export function mapSupabaseProductToProduct(
     isHit: row.is_hit ?? false,
     colors,
     sizes: sizeList,
+    sizesByColor: Object.fromEntries(
+      Array.from(sizesByColor, ([color, values]) => [color, Array.from(values)])
+    ),
     images: getCatalogImages(row.id, row.name, images),
     description: row.description ?? '',
     composition: row.composition ?? '',
