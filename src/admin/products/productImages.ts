@@ -43,6 +43,56 @@ export async function uploadProductImage(file: File, productId: string): Promise
   return data.publicUrl;
 }
 
+const PUBLIC_OBJECT_PREFIX = `/storage/v1/object/public/${PRODUCT_IMAGES_BUCKET}/`;
+
+export function extractProductImagePath(publicUrl: string | null | undefined): string | null {
+  if (!publicUrl) return null;
+  try {
+    const url = new URL(publicUrl);
+    const bucketUrl = new URL(supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl('').data.publicUrl);
+    if (url.origin !== bucketUrl.origin || !url.pathname.startsWith(PUBLIC_OBJECT_PREFIX)) return null;
+    return decodeURIComponent(url.pathname.slice(PUBLIC_OBJECT_PREFIX.length)) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deletes a file from the product-images bucket ONLY after asking the database
+ * whether any product, color gallery, collection, or shop look still references it.
+ */
+export async function deleteUnusedProductImage(publicUrl: string | null | undefined): Promise<boolean> {
+  const path = extractProductImagePath(publicUrl);
+  if (!path || !publicUrl) return false;
+
+  const { data: unused, error: checkError } = await supabase.rpc('is_storage_image_unused', {
+    p_url: publicUrl,
+  });
+  if (checkError || unused !== true) {
+    return false;
+  }
+
+  const { error: removeError } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+  return !removeError;
+}
+
+export async function readImageDimensions(file: File): Promise<{ width: number; height: number } | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      return { width: img.naturalWidth, height: img.naturalHeight };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export const PRODUCT_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif';
 const PHOTO_MAX = 5 * 1024 * 1024;
 
