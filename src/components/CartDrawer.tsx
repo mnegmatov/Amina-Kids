@@ -1,3 +1,4 @@
+import { imagesForColor } from '../lib/catalogOptions';
 import { getPromoDiscount, type PromoDiscount } from '../lib/promoCodes';
 import React, { useState, useEffect } from 'react';
 import { CartItem } from '../types';
@@ -260,7 +261,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     }`}
                   >
                   <img
-                    src={item.product.images[0]}
+                    src={imagesForColor(item.product, item.selectedColor)[0] ?? "/logo-bear.png"}
                     alt={item.product.name}
                     className={`w-18 h-18 sm:w-20 sm:h-20 object-cover rounded-xl bg-white shrink-0 border border-[#E8E0D5] ${
                       stock?.isOutOfStock ? 'opacity-50 grayscale' : ''

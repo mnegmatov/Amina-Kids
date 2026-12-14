@@ -1,3 +1,5 @@
+import { usePullToRefresh } from './utils/usePullToRefresh';
+import { variantChoices } from './lib/catalogOptions';
 import React, { useState, useEffect } from 'react';
 import {
   PageType,
@@ -46,6 +48,8 @@ export default function App() {
   // used for local demo mode only.
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<ProductCollection[]>([]);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsUsingFallback, setProductsUsingFallback] = useState(false);
 
@@ -53,7 +57,7 @@ export default function App() {
     let cancelled = false;
 
     const loadProducts = async () => {
-      setProductsLoading(true);
+      if (refreshVersion === 0) setProductsLoading(true);
 
       try {
         const fetched = await fetchProductsFromSupabase();
@@ -64,16 +68,21 @@ export default function App() {
         setProducts(demo ? PRODUCTS : fetched);
         setProductsUsingFallback(demo);
         if (!demo) {
-          const visibleIds = new Set(fetched.map((product) => product.id));
-          setCartItems((current) => current.filter((item) => visibleIds.has(item.product.id)));
+          const byId = new Map(fetched.map((product) => [product.id, product]));
+          setCartItems((current) => current.flatMap((item) => {
+            const product = byId.get(item.product.id);
+            return product ? [{ ...item, product }] : [];
+          }));
         }
       } catch (error) {
         console.error('Failed to load products from Supabase:', error);
 
         if (cancelled) return;
 
-        setProducts(isSupabaseConfigured ? [] : PRODUCTS);
-        setProductsUsingFallback(!isSupabaseConfigured);
+        if (refreshVersion === 0) {
+          setProducts(isSupabaseConfigured ? [] : PRODUCTS);
+          setProductsUsingFallback(!isSupabaseConfigured);
+        }
         addToast(
           'Не удалось загрузить каталог',
           'Попробуйте обновить страницу позже.',
@@ -82,6 +91,7 @@ export default function App() {
       } finally {
         if (!cancelled) {
           setProductsLoading(false);
+          setRefreshing(false);
         }
       }
     };
@@ -99,7 +109,7 @@ export default function App() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshVersion]);
 
   // Browser History & URL synchronization (Back / Forward button support)
   useEffect(() => {
@@ -109,13 +119,16 @@ export default function App() {
     const pageParam = params.get('page') as PageType | null;
     const catParam = params.get('cat') as ProductCategory | null;
 
-    if (productId && products.length > 0) {
+    if (productId && !productsLoading) {
       const found = products.find((p) => p.id === productId);
       if (found) {
         setSelectedProduct(found);
         setActivePage('product');
         return;
       }
+      setSelectedProduct(null);
+      setActivePage('catalog');
+      return;
     }
 
     if (pageParam) {
@@ -124,7 +137,7 @@ export default function App() {
         setActiveCategory(catParam);
       }
     }
-  }, [products]);
+  }, [products, productsLoading]);
 
   useEffect(() => {
     // 2. Listen to browser Back / Forward (popstate) navigation
@@ -168,6 +181,15 @@ export default function App() {
 
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+
+  usePullToRefresh(
+    !productsLoading && !refreshing && activePage !== 'checkout'
+      && !quickViewProduct && !quickBuyItem && !sizeChartOpen && !cartDrawerOpen,
+    () => {
+      setRefreshing(true);
+      setRefreshVersion((version) => version + 1);
+    }
+  );
 
   // Cart & Wishlist State
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
@@ -303,7 +325,17 @@ export default function App() {
     selectedSize: string,
     quantity: number = 1
   ) => {
+    const stock = variantChoices(product, selectedColor).find(({ size }) => size === selectedSize)?.stock ?? 0;
+    if (stock <= 0) {
+      addToast('Нет в наличии', 'Выберите другой цвет или размер.', 'info');
+      return;
+    }
+    const limit = Math.min(MAX_CART_QUANTITY, stock);
     const itemId = `${product.id}-${selectedColor.name}-${selectedSize}`;
+    if ((cartItems.find(({ id }) => id === itemId)?.quantity ?? 0) >= limit) {
+      addToast('Достигнут доступный остаток', 'Этот вариант уже добавлен в корзину.', 'info');
+      return;
+    }
 
     setCartItems((prev) => {
       const existing = prev.find(
@@ -315,7 +347,7 @@ export default function App() {
           item.id === itemId
             ? {
                 ...item,
-                quantity: Math.min(MAX_CART_QUANTITY, item.quantity + quantity),
+                quantity: Math.min(limit, item.quantity + quantity),
               }
             : item
         );
@@ -328,7 +360,7 @@ export default function App() {
           product,
           selectedColor,
           selectedSize,
-          quantity: Math.min(MAX_CART_QUANTITY, Math.max(1, quantity)),
+          quantity: Math.min(limit, Math.max(1, quantity)),
         },
       ];
     });
@@ -491,6 +523,7 @@ export default function App() {
         onSelectProduct={handleSelectProduct}
       />
 
+      {refreshing && <p role="status" className="p-2 text-center text-xs">Обновляем витрину…</p>}
       {/* Main Content */}
       <main className="flex-1">
         {productsLoading && (activePage === 'home' || activePage === 'catalog' || activePage === 'wishlist') ? (
@@ -499,6 +532,7 @@ export default function App() {
           <>
         {activePage === 'home' && (
           <HomePage
+            collections={collections}
             products={products.filter((product) => product.showOnHome !== false)}
             onNavigateToCatalog={(category) =>
               handleNavigate('catalog', category)
@@ -532,7 +566,7 @@ export default function App() {
           selectedProduct && (
             <ProductDetailPage
               key={selectedProduct.id}
-              product={selectedProduct}
+              product={products.find(({ id }) => id === selectedProduct.id) ?? selectedProduct}
               allProducts={relatedProducts}
               onAddToCart={handleAddToCart}
               onToggleWishlist={handleToggleWishlist}

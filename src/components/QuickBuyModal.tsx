@@ -1,3 +1,4 @@
+import { imagesForColor } from '../lib/catalogOptions';
 import React, { useState, useEffect } from 'react';
 import { Product, ProductColor, CartItem } from '../types';
 import { X, CheckCircle2, Phone, User, MapPin, AlertCircle, Loader2 } from 'lucide-react';
@@ -181,7 +182,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
 
         <div className="flex gap-3 p-3 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] mb-5">
           <img
-            src={item.product.images[0]}
+            src={imagesForColor(item.product, item.color)[0] ?? "/logo-bear.png"}
             alt={item.product.name}
             className="w-16 h-16 object-cover rounded-xl shrink-0 bg-white border border-[#E8E0D5]"
             loading="lazy"

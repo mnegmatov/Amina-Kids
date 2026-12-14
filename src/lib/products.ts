@@ -1,3 +1,4 @@
+import type { CatalogDetails } from './catalogOptions';
 import { supabase } from './supabase';
 import { getCatalogImages } from '../data/catalogImages';
 import { AgeGroup, Gender, Product, ProductCategory, ProductColor } from '../types';
@@ -8,6 +9,7 @@ import { AgeGroup, Gender, Product, ProductCategory, ProductColor } from '../typ
  * about the database's naming — only about `Product`.
  */
 interface SupabaseProductRow {
+  catalog_details?: CatalogDetails;
   archived_at?: string | null;
   show_on_home?: boolean;
   show_in_catalog?: boolean;
@@ -97,10 +99,15 @@ export function mapSupabaseProductToProduct(
     colorsByName.size > 0 ? Array.from(colorsByName.values()) : [{ name: 'Стандартный', hex: '#E2A69B' }];
   const sizeList: string[] = sizes.size > 0 ? Array.from(sizes) : ['Единый размер'];
 
-  const images = toImages(row.images);
+  const defaultGallery = row.catalog_details?.galleries?.find(({ color }) => color === row.catalog_details?.defaultColor);
+  const preferred = colors.findIndex(({ name }) => name === row.catalog_details?.defaultColor);
+  if (preferred > 0) colors.unshift(...colors.splice(preferred, 1));
+  const images = defaultGallery?.images?.length ? defaultGallery.images : toImages(row.images);
 
   return {
     id: row.id,
+    catalogDetails: row.catalog_details,
+    variants: variants.map((v) => ({ color: v.color_name, size: v.size, stock: v.stock_quantity })),
     showOnHome: row.show_on_home ?? true,
     showInCatalog: row.show_in_catalog ?? true,
     collectionId: row.collection_id ?? null,

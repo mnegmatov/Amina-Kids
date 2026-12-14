@@ -1,3 +1,5 @@
+import type { AgeBand, CatalogDetails } from './lib/catalogOptions';
+
 export type Gender = 'girl' | 'boy' | 'unisex' | 'baby';
 export type AgeGroup = '0-2' | '2-5' | '6-10';
 export type ProductCategory = 'girls' | 'boys' | 'babies' | 'accessories';
@@ -17,6 +19,8 @@ export interface ProductReview {
 }
 
 export interface Product {
+  catalogDetails?: CatalogDetails;
+  variants?: { color: string; size: string; stock: number }[];
   showOnHome?: boolean;
   showInCatalog?: boolean;
   collectionId?: string | null;
@@ -54,14 +58,14 @@ export interface FilterState {
   category: ProductCategory | 'all';
   subcategory: string | 'all';
   gender: Gender | 'all';
-  ageGroup: AgeGroup | 'all';
+  ageBands: AgeBand[];
   sizes: string[];
   colors: string[];
   minPrice: number;
   maxPrice: number;
   onlyDiscount: boolean;
   searchQuery: string;
-  sortBy: 'popular' | 'price-asc' | 'price-desc' | 'newest' | 'discount';
+  sortBy: 'rating' | 'popular' | 'price-asc' | 'price-desc' | 'newest' | 'discount';
 }
 
 export type PageType =

@@ -1,4 +1,22 @@
 import { supabase } from '../lib/supabase';
+import type { OrderStatus } from './orders/adminOrders';
+
+export interface AdminDashboardOrder {
+  id: string;
+  full_name: string;
+  phone: string;
+  city: string;
+  delivery_method: string;
+  status: OrderStatus;
+  total_amount: number;
+  created_at: string;
+}
+
+export interface DailyRevenuePoint {
+  dateKey: string;
+  label: string;
+  amount: number;
+}
 
 export interface AdminOrderStats {
   totalOrders: number;
@@ -6,38 +24,68 @@ export interface AdminOrderStats {
   /** `status = 'delivered'`. */
   completedOrders: number;
   cancelledOrders: number;
-  /** Sum of `total_amount` for all non-cancelled orders. */
-  revenue: number;
+  /** Sum of `total_amount` for non-cancelled orders. */
+  orderedTotal: number;
   revenueToday: number;
   revenueThisMonth: number;
+  averageOrderValue: number;
+  dailyRevenue: DailyRevenuePoint[];
+  recentOrders: AdminDashboardOrder[];
 }
 
 interface OrderStatsRow {
+  id?: string;
+  full_name?: string | null;
+  phone?: string | null;
+  city?: string | null;
+  delivery_method?: string | null;
   status: string;
   total_amount: number;
   created_at: string;
 }
 
+const dushanbeDay = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Dushanbe' });
+const shortDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 /**
- * Computes dashboard order/revenue stats client-side from the same
- * `orders` rows the admin already has SELECT access to (see
- * supabase-admin-orders-policies.sql) — no new RLS or SQL needed.
- *
- * Client-side aggregation keeps this simple and fast for the shop's
- * current scale; if the order volume grows large enough for this to
- * matter, the same numbers could move into a SQL view or RPC without
- * changing this function's return shape.
+ * Computes dashboard order/revenue stats, 14-day revenue trend, and the live
+ * order queue client-side from the `orders` rows the admin already has SELECT
+ * access to — zero extra requests or new RLS policies needed.
  */
 export async function fetchAdminOrderStats(): Promise<AdminOrderStats> {
-  const { data, error } = await supabase.from('orders').select('status, total_amount, created_at');
-
-  if (error) throw error;
-
-  const rows = (data ?? []) as OrderStatsRow[];
+  const rows: OrderStatsRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('id, full_name, phone, city, delivery_method, status, total_amount, created_at')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const batch = (data ?? []) as OrderStatsRow[];
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+  }
 
   const now = new Date();
-  const todayKey = now.toDateString();
-  const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
+  const todayKey = dushanbeDay.format(now);
+  const monthKey = todayKey.slice(0, 7);
+  const todayUtc = new Date(todayKey + 'T00:00:00Z').getTime();
+
+  const bucketMap = new Map<string, DailyRevenuePoint>();
+  const dailyRevenue: DailyRevenuePoint[] = [];
+  for (let offset = 13; offset >= 0; offset -= 1) {
+    const day = new Date(todayUtc - offset * 86400000);
+    const key = day.toISOString().slice(0, 10);
+    const point: DailyRevenuePoint = {
+      dateKey: key,
+      label: shortDay.format(day).replace('.', ''),
+      amount: 0,
+    };
+    bucketMap.set(key, point);
+    dailyRevenue.push(point);
+  }
 
   let pendingOrders = 0;
   let completedOrders = 0;
@@ -45,29 +93,98 @@ export async function fetchAdminOrderStats(): Promise<AdminOrderStats> {
   let revenue = 0;
   let revenueToday = 0;
   let revenueThisMonth = 0;
+  let orderedTotal = 0;
+
+  const normalizedOrders: AdminDashboardOrder[] = [];
 
   for (const row of rows) {
     const amount = Number(row.total_amount) || 0;
     const createdAt = new Date(row.created_at);
+    const validDate = !Number.isNaN(createdAt.getTime());
 
     if (row.status === 'pending') pendingOrders += 1;
     if (row.status === 'delivered') completedOrders += 1;
     if (row.status === 'cancelled') cancelledOrders += 1;
 
-    if (row.status !== 'cancelled') {
+    if (row.status !== 'cancelled') orderedTotal += amount;
+    if (row.status === 'delivered') {
       revenue += amount;
-      if (createdAt.toDateString() === todayKey) revenueToday += amount;
-      if (`${createdAt.getFullYear()}-${createdAt.getMonth()}` === monthKey) revenueThisMonth += amount;
+      if (validDate) {
+        const dayKey = dushanbeDay.format(createdAt);
+        if (dayKey === todayKey) revenueToday += amount;
+        if (dayKey.slice(0, 7) === monthKey) revenueThisMonth += amount;
+        const bucket = bucketMap.get(dayKey);
+        if (bucket) bucket.amount += amount;
+      }
+    }
+
+    if (row.id) {
+      normalizedOrders.push({
+        id: String(row.id),
+        full_name: String(row.full_name ?? ''),
+        phone: String(row.phone ?? ''),
+        city: String(row.city ?? ''),
+        delivery_method: String(row.delivery_method ?? ''),
+        status: (row.status || 'pending') as OrderStatus,
+        total_amount: amount,
+        created_at: String(row.created_at ?? ''),
+      });
     }
   }
+
+  const recentOrders = [...normalizedOrders]
+    .sort((a, b) => {
+      const pendingDiff = Number(b.status === 'pending') - Number(a.status === 'pending');
+      if (pendingDiff !== 0) return pendingDiff;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    })
+    .slice(0, 5);
 
   return {
     totalOrders: rows.length,
     pendingOrders,
     completedOrders,
     cancelledOrders,
-    revenue,
+    orderedTotal,
     revenueToday,
     revenueThisMonth,
+    averageOrderValue: completedOrders > 0 ? revenue / completedOrders : 0,
+    dailyRevenue,
+    recentOrders,
   };
+}
+
+export interface SalesFilters {
+  from: string;
+  to: string;
+  product: string;
+  color: string;
+  size: string;
+}
+
+export interface SalesHistory {
+  orderedTotal: number;
+  completedCount: number;
+  revenue: number;
+  averageOrder: number;
+  quantity: number;
+  itemsTotal: number;
+  popular: { product_id: string; product_name: string; quantity: number }[];
+  promos: { promo_code: string; uses: number }[];
+  sales: {
+    id: string;
+    created_at: string;
+    total_amount: number;
+    promo_code: string | null;
+    items: { product_id: string; product_name: string; color_name: string; size: string; quantity: number; unit_price: number }[];
+  }[];
+}
+
+export async function fetchAdminSalesHistory(filters: SalesFilters, page: number): Promise<SalesHistory> {
+  const { data, error } = await supabase.rpc('get_admin_sales_history', {
+    p_from: filters.from, p_to: filters.to, p_product: filters.product.trim(),
+    p_color: filters.color.trim(), p_size: filters.size.trim(), p_page: page,
+  });
+  if (error) throw error;
+  return data as SalesHistory;
 }

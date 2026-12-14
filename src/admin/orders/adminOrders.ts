@@ -111,11 +111,12 @@ export async function fetchAdminOrderItems(orderId: string): Promise<AdminOrderI
  * rows and Supabase treats that as success. Reading the row back is the
  * only way to confirm the update actually happened.
  */
-export async function updateAdminOrderStatus(orderId: string, status: OrderStatus) {
+export async function updateAdminOrderStatus(orderId: string, status: OrderStatus, expectedStatus: OrderStatus) {
   const { data, error } = await supabase
     .from('orders')
     .update({ status })
     .eq('id', orderId)
+    .eq('status', expectedStatus)
     .select('id')
     .maybeSingle();
 
@@ -123,7 +124,7 @@ export async function updateAdminOrderStatus(orderId: string, status: OrderStatu
 
   if (!data) {
     throw new Error(
-      'Статус не обновлён: заказ не найден или недостаточно прав. Обновите список и попробуйте снова.'
+      'Статус не обновлён. Возможно, заказ уже изменился. Обновите список и попробуйте снова.'
     );
   }
 }

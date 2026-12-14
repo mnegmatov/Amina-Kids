@@ -3,12 +3,9 @@ import { supabase } from '../../lib/supabase';
 export const PRODUCT_IMAGES_BUCKET = 'product-images';
 
 function getExtension(file: File): string {
-  const fromName = file.name.split('.').pop()?.toLowerCase();
-  if (fromName && /^[a-z0-9]+$/.test(fromName)) return fromName;
-
   const fromType = file.type.split('/').pop()?.toLowerCase();
   if (fromType === 'jpeg') return 'jpg';
-  if (fromType && /^[a-z0-9]+$/.test(fromType)) return fromType;
+  if (fromType && /^(png|webp|avif)$/.test(fromType)) return fromType;
 
   return 'jpg';
 }
@@ -44,4 +41,40 @@ export async function uploadProductImage(file: File, productId: string): Promise
   }
 
   return data.publicUrl;
+}
+
+export const PRODUCT_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif';
+const PHOTO_MAX = 5 * 1024 * 1024;
+
+export async function prepareProductPhoto(file: File): Promise<File> {
+  const heic = /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+  const supported = /^image\/(jpeg|png|webp|avif)$/i.test(file.type);
+  if (!heic && !supported) throw new Error('Выберите фото JPG, PNG, WebP, AVIF или HEIC.');
+  if (!heic && file.size <= PHOTO_MAX) return file;
+  if (file.size > 30 * 1024 * 1024) throw new Error('Фото слишком большое. Уменьшите файл и выберите его снова.');
+
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error(heic ? 'Этот браузер не открывает HEIC. Экспортируйте фото с iPhone в JPEG и выберите его снова.' : 'Не удалось прочитать изображение.');
+    }
+    const ratio = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Не удалось уменьшить фото в этом браузере.');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.84));
+    if (!blob || blob.size > PHOTO_MAX) throw new Error('Не удалось уменьшить фото до 5 МБ.');
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

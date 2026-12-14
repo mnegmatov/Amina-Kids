@@ -1,3 +1,4 @@
+import type { CatalogDetails } from '../../lib/catalogOptions';
 import { supabase } from '../../lib/supabase';
 
 /**
@@ -7,6 +8,7 @@ import { supabase } from '../../lib/supabase';
  * an admin editing a product should see exactly what's in the database.
  */
 export interface AdminProductRow {
+  catalog_details?: CatalogDetails;
   show_on_home?: boolean;
   show_in_catalog?: boolean;
   collection_id?: string | null;
@@ -49,13 +51,16 @@ export interface AdminProductListItem extends AdminProductRow {
 
 export interface AdminStockSummary {
   totalProducts: number;
+  activeProducts: number;
   productsOutOfStock: number;
   lowStockVariants: number;
   totalStockUnits: number;
+  lowStockProducts: AdminProductListItem[];
 }
 
 /** What the create/edit form submits. `id` is omitted on update. */
 export interface AdminProductInput {
+  catalog_details?: CatalogDetails;
   show_on_home?: boolean;
   show_in_catalog?: boolean;
   collection_id?: string | null;
@@ -87,6 +92,7 @@ export interface AdminVariantInput {
 }
 
 interface RawProductRow {
+  catalog_details?: CatalogDetails;
   show_on_home?: boolean;
   show_in_catalog?: boolean;
   collection_id?: string | null;
@@ -125,6 +131,7 @@ function toImages(value: unknown): string[] {
 function normalizeProductRow(row: RawProductRow): AdminProductRow {
   return {
     id: row.id,
+    catalog_details: row.catalog_details,
     show_on_home: row.show_on_home ?? true,
     show_in_catalog: row.show_in_catalog ?? true,
     collection_id: row.collection_id ?? null,
@@ -216,15 +223,22 @@ export async function fetchAdminProducts(): Promise<AdminProductListItem[]> {
 /** Dashboard stock snapshot derived from the same product/variant tables. */
 export async function fetchAdminStockSummary(): Promise<AdminStockSummary> {
   const products = await fetchAdminProducts();
-  const productsOutOfStock = products.filter((p) => p.totalStock <= 0).length;
-  const lowStockVariants = products.reduce((sum, p) => sum + p.lowStockVariantCount, 0);
-  const totalStockUnits = products.reduce((sum, p) => sum + p.totalStock, 0);
+  const active = products.filter((p) => !p.archived_at);
+  const productsOutOfStock = active.filter((p) => p.totalStock <= 0).length;
+  const lowStockVariants = active.reduce((sum, p) => sum + p.lowStockVariantCount, 0);
+  const totalStockUnits = active.reduce((sum, p) => sum + p.totalStock, 0);
+  const lowStockProducts = active
+    .filter((p) => p.lowStockVariantCount > 0 || p.totalStock <= 0)
+    .sort((a, b) => a.totalStock - b.totalStock)
+    .slice(0, 4);
 
   return {
     totalProducts: products.length,
+    activeProducts: active.length,
     productsOutOfStock,
     lowStockVariants,
     totalStockUnits,
+    lowStockProducts,
   };
 }
 
@@ -274,4 +288,16 @@ export async function deleteAdminProduct(id: string): Promise<void> {
 export async function setAdminProductArchived(id: string, archived: boolean): Promise<void> {
   const { error } = await supabase.rpc('set_admin_product_archived', { p_id: id, p_archived: archived });
   if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось изменить статус товара.'), error);
+}
+
+export async function saveVariantStock(variant: AdminVariantRow, stock: number) {
+  const { error } = await supabase.rpc('set_admin_variant_stock', {
+    p_product_id: variant.product_id, p_variant_id: variant.id,
+    p_expected: variant.stock_quantity, p_stock: stock,
+  });
+  if (error) {
+    throw new AdminProductsError(error.code === '40001'
+      ? 'Остаток уже изменился. Обновите варианты и введите новое значение.'
+      : toFriendlyMessage(error, 'Не удалось сохранить остаток.'), error);
+  }
 }
