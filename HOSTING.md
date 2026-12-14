@@ -41,3 +41,9 @@
 В preview проверьте вход администратора, прямой переход и перезагрузку `/admin/orders` и страницы каталога. Оформите заказ с тестовым товаром и промокодом, проверьте пересчёт суммы и остатка, повтор запроса с прежним ID и ответ при достижении DB-лимита. Для `GET /api/create-order` ожидается JSON с HTTP 405, для штатного POST — JSON с результатом оформления или ошибкой проверки. На странице магазина проверьте CSP и успешную загрузку виджета.
 
 Документация [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/), [Cloudflare Worker variables](https://developers.cloudflare.com/workers/configuration/environment-variables/), [Netlify deploy contexts](https://docs.netlify.com/deploy/deploy-overview/) и [Supabase Auth redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
+## Коллекции и «Собери образ»
+
+Перед публикацией интерфейса примените к тестовому Supabase `supabase-collections-management.sql`, затем `supabase-shop-looks.sql`. Первая миграция опирается на существующие `supabase-product-collections.sql` и `supabase-home-collection-carousel.sql`. Загрузка и очистка файлов используют существующий bucket `product-images` и его администраторские политики из `supabase-storage-policies.sql` и `supabase-storage-admin-manage-policies.sql`.
+
+Пока в базе нет опубликованных образов, на главной остаётся исходная подборка. После публикации первого образа витрина использует опубликованные данные Supabase и показывает активный образ первым.

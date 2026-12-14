@@ -21,7 +21,9 @@ create table if not exists public.shop_looks (
   is_active boolean not null default false,
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  check (not is_active or is_published),
+  check (not is_published or image_url is not null)
 );
 
 create unique index if not exists shop_looks_single_active_idx
@@ -53,44 +55,30 @@ revoke all on public.shop_looks from public, anon, authenticated;
 revoke all on public.shop_look_pins from public, anon, authenticated;
 
 grant select on public.shop_looks to anon, authenticated;
-grant insert, update, delete on public.shop_looks to authenticated;
+grant update (is_published, is_active, updated_at) on public.shop_looks to authenticated;
 grant select on public.shop_look_pins to anon, authenticated;
-grant insert, update, delete on public.shop_look_pins to authenticated;
 
 drop policy if exists "shop_looks_read_published" on public.shop_looks;
 create policy "shop_looks_read_published" on public.shop_looks
 for select to anon, authenticated
-using (
-  is_published = true
-  or exists (select 1 from public.admin_users where user_id = auth.uid())
-);
+using (is_published);
 
 drop policy if exists "shop_looks_admin_all" on public.shop_looks;
-create policy "shop_looks_admin_all" on public.shop_looks
-for all to authenticated
+drop policy if exists "shop_looks_admin_read" on public.shop_looks;
+create policy "shop_looks_admin_read" on public.shop_looks
+for select to authenticated
+using (exists (select 1 from public.admin_users where user_id = auth.uid()));
+
+drop policy if exists "shop_looks_admin_update" on public.shop_looks;
+create policy "shop_looks_admin_update" on public.shop_looks
+for update to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()))
 with check (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 drop policy if exists "shop_look_pins_read_published" on public.shop_look_pins;
 create policy "shop_look_pins_read_published" on public.shop_look_pins
 for select to anon, authenticated
-using (
-  exists (
-    select 1
-    from public.shop_looks l
-    where l.id = look_id
-      and (
-        l.is_published = true
-        or exists (select 1 from public.admin_users where user_id = auth.uid())
-      )
-  )
-);
-
-drop policy if exists "shop_look_pins_admin_all" on public.shop_look_pins;
-create policy "shop_look_pins_admin_all" on public.shop_look_pins
-for all to authenticated
-using (exists (select 1 from public.admin_users where user_id = auth.uid()))
-with check (exists (select 1 from public.admin_users where user_id = auth.uid()));
+using (exists (select 1 from public.shop_looks l where l.id = look_id));
 
 create or replace function public.save_admin_shop_look(
   p_id uuid,
@@ -120,6 +108,15 @@ begin
 
   if length(v_title) < 1 or length(v_title) > 120 then
     raise exception 'Укажите название образа до 120 символов' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(673341, 1);
+
+  if p_id is not null then
+    perform 1 from public.shop_looks where id = p_id for update;
+    if not found then
+      raise exception 'Образ не найден' using errcode = '22023';
+    end if;
   end if;
 
   if v_is_active then
@@ -185,8 +182,11 @@ begin
     raise exception 'Недостаточно прав' using errcode = '42501';
   end if;
 
-  if p_id is null or not exists (select 1 from public.shop_looks where id = p_id) then
-    raise exception 'Образ не найден' using errcode = '22023';
+  perform pg_advisory_xact_lock(673341, 1);
+
+  perform 1 from public.shop_looks where id = p_id and is_published for update;
+  if not found then
+    raise exception 'Сначала опубликуйте образ' using errcode = '22023';
   end if;
 
   update public.shop_looks

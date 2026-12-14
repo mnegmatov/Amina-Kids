@@ -47,14 +47,13 @@ const PUBLIC_OBJECT_PREFIX = `/storage/v1/object/public/${PRODUCT_IMAGES_BUCKET}
 
 export function extractProductImagePath(publicUrl: string | null | undefined): string | null {
   if (!publicUrl) return null;
-  const idx = publicUrl.indexOf(PUBLIC_OBJECT_PREFIX);
-  if (idx === -1) return null;
-  const raw = publicUrl.slice(idx + PUBLIC_OBJECT_PREFIX.length).split('?')[0];
   try {
-    const decoded = decodeURIComponent(raw).replace(/^\/+/, '');
-    return decoded || null;
+    const url = new URL(publicUrl);
+    const bucketUrl = new URL(supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl('').data.publicUrl);
+    if (url.origin !== bucketUrl.origin || !url.pathname.startsWith(PUBLIC_OBJECT_PREFIX)) return null;
+    return decodeURIComponent(url.pathname.slice(PUBLIC_OBJECT_PREFIX.length)) || null;
   } catch {
-    return raw || null;
+    return null;
   }
 }
 

@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const storefrontCsp = readFileSync('public/_headers', 'utf8')
+  .match(/^  Content-Security-Policy: (.+)$/m)![1];
 
 const ADMIN_ID = '11111111-1111-4111-8111-111111111111';
 const PNG_1X1 = Buffer.from(
@@ -54,7 +58,12 @@ test('admin can preview, cancel, omit, replace and delete collection covers and 
     const path = url.pathname;
 
     if (!path.startsWith('/auth/') && !path.startsWith('/rest/v1/') && !path.startsWith('/storage/v1/')) {
-      return route.continue();
+      if (!req.isNavigationRequest()) return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({
+        response,
+        headers: { ...response.headers(), 'content-security-policy': storefrontCsp },
+      });
     }
     if (path === '/auth/v1/token') {
       return route.fulfill({
@@ -169,12 +178,26 @@ test('admin can preview, cancel, omit, replace and delete collection covers and 
   expect(uploadedCount).toBe(1);
   const firstCoverUrl = collections[0].cover_url!;
 
+  await page.getByLabel('Обложка', { exact: true }).setInputFiles({
+    name: 'cover-2.png',
+    mimeType: 'image/png',
+    buffer: PNG_1X1,
+  });
+  const image = page.locator('img[src^="blob:"]');
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+  await page.getByRole('button', { name: 'Сохранить коллекцию' }).click();
+  await expect(page.getByText('Коллекция сохранена.')).toBeVisible();
+  expect(uploadedCount).toBe(2);
+  expect(collections[0].cover_url).not.toBe(firstCoverUrl);
+  expect(storageDeletePaths.some((path) => firstCoverUrl.endsWith(path))).toBe(true);
+  const replacementUrl = collections[0].cover_url!;
+
   // Remove cover from existing collection
   await page.getByRole('button', { name: 'Удалить обложку' }).click();
   await page.getByRole('button', { name: 'Сохранить коллекцию' }).click();
   await expect(page.getByText('Коллекция сохранена.')).toBeVisible();
   expect(collections[0].cover_url).toBeNull();
-  expect(storageDeletePaths.some((p) => firstCoverUrl.includes(p))).toBe(true);
+  expect(storageDeletePaths.some((path) => replacementUrl.endsWith(path))).toBe(true);
 
   // 4. Delete collection with confirmation -> product preserved & moved to catalog
   await page.getByRole('button', { name: 'Удалить коллекцию' }).click();
@@ -257,7 +280,12 @@ test('admin creates and edits Shop the Look with pin placement & storefront rend
     const url = new URL(req.url());
     const path = url.pathname;
     if (!path.startsWith('/auth/') && !path.startsWith('/rest/v1/') && !path.startsWith('/storage/v1/')) {
-      return route.continue();
+      if (!req.isNavigationRequest()) return route.continue();
+      const response = await route.fetch();
+      return route.fulfill({
+        response,
+        headers: { ...response.headers(), 'content-security-policy': storefrontCsp },
+      });
     }
     if (path === '/auth/v1/token') {
       return route.fulfill({
@@ -282,6 +310,12 @@ test('admin creates and edits Shop the Look with pin placement & storefront rend
       return route.fulfill({ json: pubOnly ? looks.filter((l) => l.is_published) : looks });
     }
     if (path === '/rest/v1/shop_look_pins') return route.fulfill({ json: pins });
+
+    if (path === '/rest/v1/rpc/set_active_shop_look') {
+      const { p_id } = req.postDataJSON();
+      looks = looks.map((look) => ({ ...look, is_active: look.id === p_id }));
+      return route.fulfill({ json: null });
+    }
 
     if (path === '/rest/v1/rpc/save_admin_shop_look') {
       const body = req.postDataJSON() as {
@@ -329,6 +363,7 @@ test('admin creates and edits Shop the Look with pin placement & storefront rend
 
   const canvas = page.getByTestId('look-canvas');
   await canvas.scrollIntoViewIfNeeded();
+  await expect.poll(() => canvas.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
   const box = (await canvas.boundingBox())!;
   await canvas.click({ position: { x: Math.round(box.width * 0.4), y: Math.round(box.height * 0.55) } });
 
@@ -357,10 +392,14 @@ test('admin creates and edits Shop the Look with pin placement & storefront rend
   await expect(page.getByText('Образ сохранён.')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Весенний образ' })).toBeVisible();
+  const savedLook = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Весенний образ' }) });
+  await savedLook.getByRole('button', { name: 'Сделать активным' }).click();
+  await expect(page.getByText('Образ «Весенний образ» выбран активным на главной.')).toBeVisible();
+  expect(looks.filter((look) => look.is_active).map((look) => look.id)).toEqual(['look-1']);
 
   // Swap look-1 image to real /catalog/look-main.jpg (1408x768) + add a missing-product pin + unavailable pin for storefront geometry & UX test
   looks = looks.map((l) =>
-    l.id === 'look-1' ? { ...l, image_url: '/catalog/look-main.jpg', image_width: 1408, image_height: 768, is_active: true } : l,
+    l.id === 'look-1' ? { ...l, image_url: '/catalog/look-main.jpg', image_width: 1408, image_height: 768 } : l,
   );
   pins = [
     { id: 'pin-valid', look_id: 'look-1', product_id: 'dress-1', color_name: 'Молочный', label: 'Платье', x_percent: 35, y_percent: 50, sort_order: 1 },

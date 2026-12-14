@@ -24,6 +24,7 @@ declare
   v_res jsonb;
   v_look_id uuid;
   v_unused boolean;
+  v_second_id uuid;
 begin
   v_res := public.delete_admin_product_collection('d0000000-0000-4000-8000-000000000010');
   if (v_res ->> 'deleted')::boolean is not true then
@@ -52,6 +53,21 @@ begin
     raise exception 'Look image reported unused while still referenced';
   end if;
 
+  v_second_id := public.save_admin_shop_look(
+    null, '{"title":"Second look","image_url":"/catalog/look-main.jpg"}', '[]'
+  );
+  begin
+    perform public.set_active_shop_look(v_second_id);
+    raise exception 'An unpublished look became active';
+  exception when invalid_parameter_value then null;
+  end;
+  update public.shop_looks set is_published = true where id = v_second_id;
+  perform public.set_active_shop_look(v_second_id);
+  if (select id from public.shop_looks where is_active) is distinct from v_second_id then
+    raise exception 'Switching active looks did not clear the previous active look';
+  end if;
+  update public.shop_looks set is_published = false, is_active = false where id = v_second_id;
+
   perform public.delete_admin_shop_look(v_look_id);
   v_unused := public.is_storage_image_unused('https://test.supabase.co/storage/v1/object/public/product-images/looks/a.jpg');
   if not v_unused then
@@ -59,6 +75,30 @@ begin
   end if;
 end $$;
 
+-- Keep a published record with a pin to verify storefront reads after the role switch.
+select public.save_admin_shop_look(
+  null, '{"title":"Public look","is_published":true,"image_url":"/catalog/look-main.jpg"}',
+  '[{"product_id":"qa-col-only","x_percent":30,"y_percent":60}]'
+);
+
+-- Anonymous callers see published looks and no draft rows or pins.
+reset role;
+set local role anon;
+do $$ begin
+  if not exists (
+    select 1 from public.shop_look_pins p
+    join public.shop_looks l on l.id = p.look_id
+    where l.title = 'Public look'
+  ) then
+    raise exception 'Published look or pin unavailable to anonymous users';
+  end if;
+  if exists (select 1 from public.shop_looks where title = 'Second look') then
+    raise exception 'Draft look exposed to anonymous users';
+  end if;
+end $$;
+
+reset role;
+set local role authenticated;
 -- 5. Non-admin cannot create or delete looks/collections
 select set_config('request.jwt.claim.sub', 'd0000000-0000-4000-8000-000000000099', true);
 do $$ begin
