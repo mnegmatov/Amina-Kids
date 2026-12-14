@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Check,
   ImageOff,
+  Sparkles,
 } from 'lucide-react';
 import { navigate } from './navigation';
 import { formatOrderAmount } from '../utils/format';
@@ -30,6 +31,12 @@ const SECTIONS = [
     description: 'Студия каталога, коллекции, фото по цветам и остатки',
     icon: Package,
     path: '/admin/products' as const,
+  },
+  {
+    title: 'Образы',
+    description: 'Интерактивные образы «Собери образ» и точки товаров на фото',
+    icon: Sparkles,
+    path: '/admin/looks' as const,
   },
   {
     title: 'Заказы',
@@ -463,7 +470,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C88B80] mb-3.5">
           Разделы управления
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {SECTIONS.map(({ title, description, icon: Icon, path }) => (
             <div
               key={title}

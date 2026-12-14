@@ -388,6 +388,40 @@ let reviews = [
   },
 ];
 
+let shopLooks = [
+  {
+    id: 'look-1',
+    title: 'Солнечная прогулка',
+    subtitle: 'Лёгкое хлопковое платье, кардиган и шляпка',
+    image_url: '/catalog/look-main.jpg',
+    image_width: 1408,
+    image_height: 768,
+    is_published: true,
+    is_active: true,
+    sort_order: 0,
+    created_at: daysAgo(5),
+  },
+  {
+    id: 'look-2',
+    title: 'Нежное утро',
+    subtitle: 'Мягкий льняной ромпер на каждый день',
+    image_url: '/catalog/romper-len.jpg',
+    image_width: 1024,
+    image_height: 1280,
+    is_published: true,
+    is_active: false,
+    sort_order: 1,
+    created_at: daysAgo(2),
+  },
+];
+
+let shopLookPins = [
+  { id: 'pin-1', look_id: 'look-1', product_id: 'cardigan-shalfei', color_name: 'Шалфей', label: 'Кардиган', x_percent: 37, y_percent: 44, sort_order: 1 },
+  { id: 'pin-2', look_id: 'look-1', product_id: 'dress-amina', color_name: 'Молочный', label: 'Платье', x_percent: 56, y_percent: 63, sort_order: 2 },
+  { id: 'pin-3', look_id: 'look-1', product_id: 'hat-solntse', color_name: 'Песочный', label: 'Шляпка', x_percent: 64, y_percent: 23, sort_order: 3 },
+  { id: 'pin-4', look_id: 'look-2', product_id: 'romper-len', color_name: 'Овсяный', label: 'Ромпер', x_percent: 50, y_percent: 55, sort_order: 1 },
+];
+
 function sendJson(req, res, status, payload) {
   const wantsObject = String(req.headers.accept || '').includes('application/vnd.pgrst.object+json');
   const body = wantsObject && Array.isArray(payload) ? (payload[0] ?? null) : payload;
@@ -545,6 +579,122 @@ const server = createServer(async (req, res) => {
       reviews = reviews.filter((r) => r.id !== id);
       return sendJson(req, res, 200, { id });
     }
+  }
+
+  if (pathname.startsWith('/storage/v1/object/product-images')) {
+    if (req.method === 'DELETE') {
+      return sendJson(req, res, 200, []);
+    }
+    return sendJson(req, res, 200, { Key: pathname.replace('/storage/v1/object/', '') });
+  }
+
+  if (pathname === '/rest/v1/shop_looks') {
+    if (req.method === 'PATCH') {
+      const id = paramEq(searchParams, 'id');
+      const body = await readJson(req);
+      shopLooks = shopLooks.map((l) => (l.id === id ? { ...l, ...body } : l));
+      return sendJson(req, res, 200, shopLooks.find((l) => l.id === id) ?? null);
+    }
+    const publishedOnly = paramEq(searchParams, 'is_published') === 'true';
+    const rows = publishedOnly ? shopLooks.filter((l) => l.is_published) : shopLooks;
+    return sendJson(req, res, 200, rows);
+  }
+
+  if (pathname === '/rest/v1/shop_look_pins') {
+    return sendJson(req, res, 200, shopLookPins);
+  }
+
+  if (pathname === '/rest/v1/rpc/delete_admin_product_collection') {
+    const body = await readJson(req);
+    const id = body.p_id;
+    const target = collections.find((c) => c.id === id) ?? null;
+    let detached = 0;
+    let movedToCatalog = 0;
+    products = products.map((p) => {
+      if (p.collection_id !== id) return p;
+      detached += 1;
+      if (!p.show_on_home && !p.show_in_catalog) movedToCatalog += 1;
+      return {
+        ...p,
+        collection_id: null,
+        show_in_catalog: p.show_in_catalog || !p.show_on_home,
+      };
+    });
+    collections = collections.filter((c) => c.id !== id);
+    return sendJson(req, res, 200, {
+      deleted: Boolean(target),
+      detached_products: detached,
+      moved_to_catalog: movedToCatalog,
+      removed_cover_url: target?.cover_url ?? null,
+    });
+  }
+
+  if (pathname === '/rest/v1/rpc/is_storage_image_unused') {
+    const body = await readJson(req);
+    const targetUrl = String(body.p_url || '').trim();
+    const used =
+      collections.some((c) => c.cover_url === targetUrl) ||
+      shopLooks.some((l) => l.image_url === targetUrl) ||
+      products.some(
+        (p) =>
+          (p.images || []).includes(targetUrl) ||
+          (p.catalog_details?.galleries || []).some((g) => (g.images || []).includes(targetUrl)),
+      );
+    return sendJson(req, res, 200, !used);
+  }
+
+  if (pathname === '/rest/v1/rpc/save_admin_shop_look') {
+    const body = await readJson(req);
+    const id = body.p_id || `look-${randomUUID().slice(0, 8)}`;
+    const lookInput = body.p_look || {};
+    if (lookInput.is_active) {
+      shopLooks = shopLooks.map((l) => (l.id === id ? l : { ...l, is_active: false }));
+    }
+    const existing = shopLooks.find((l) => l.id === id);
+    const savedLook = {
+      id,
+      title: lookInput.title,
+      subtitle: lookInput.subtitle ?? null,
+      image_url: lookInput.image_url ?? null,
+      image_width: lookInput.image_width ?? null,
+      image_height: lookInput.image_height ?? null,
+      is_published: Boolean(lookInput.is_published),
+      is_active: Boolean(lookInput.is_active),
+      sort_order: Number(lookInput.sort_order ?? 0),
+      created_at: existing?.created_at ?? new Date().toISOString(),
+    };
+    shopLooks = existing ? shopLooks.map((l) => (l.id === id ? savedLook : l)) : [savedLook, ...shopLooks];
+    shopLookPins = [
+      ...shopLookPins.filter((pin) => pin.look_id !== id),
+      ...(body.p_pins || []).map((pin, idx) => ({
+        id: pin.id || `pin-${randomUUID().slice(0, 8)}`,
+        look_id: id,
+        product_id: pin.product_id,
+        color_name: pin.color_name ?? null,
+        label: pin.label ?? null,
+        x_percent: Number(pin.x_percent),
+        y_percent: Number(pin.y_percent),
+        sort_order: Number(pin.sort_order ?? idx + 1),
+      })),
+    ];
+    return sendJson(req, res, 200, id);
+  }
+
+  if (pathname === '/rest/v1/rpc/set_active_shop_look') {
+    const body = await readJson(req);
+    shopLooks = shopLooks.map((l) => ({ ...l, is_active: l.id === body.p_id }));
+    return sendJson(req, res, 200, null);
+  }
+
+  if (pathname === '/rest/v1/rpc/delete_admin_shop_look') {
+    const body = await readJson(req);
+    const removed = shopLooks.find((l) => l.id === body.p_id) ?? null;
+    shopLooks = shopLooks.filter((l) => l.id !== body.p_id);
+    shopLookPins = shopLookPins.filter((pin) => pin.look_id !== body.p_id);
+    return sendJson(req, res, 200, {
+      deleted: Boolean(removed),
+      removed_image_url: removed?.image_url ?? null,
+    });
   }
 
   if (pathname === '/rest/v1/rpc/set_admin_variant_stock') {

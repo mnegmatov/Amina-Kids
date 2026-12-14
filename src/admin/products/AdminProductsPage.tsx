@@ -236,7 +236,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
 
         {view.mode === 'list' && (
           <>
-            <AdminCollections products={products} collections={collections} onSaved={loadCollections} />
+            <AdminCollections products={products} collections={collections} onSaved={loadProducts} />
 
             <div className="my-4 flex flex-col sm:flex-row gap-2.5">
               <div className="relative flex-1">
