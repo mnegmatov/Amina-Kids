@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import worker from '../../cloudflare/worker.mjs';
+
 import createOrderHandler from '../../netlify/functions/create-order.mjs';
 
 const config = {
@@ -153,5 +156,60 @@ describe('Netlify secure checkout boundary', () => {
       globalThis.fetch = oldFetch;
       restore();
     }
+  });
+});
+
+describe('Cloudflare Workers checkout boundary', () => {
+  it('reserves the API namespace even for browser navigations', async () => {
+    const env = {
+      ASSETS: { fetch: () => new Response('SPA') },
+    };
+    for (const [path, status] of [['/api', 404], ['/api/missing', 404], ['/api/create-order', 405]] as const) {
+      const response = await worker.fetch(new Request('https://worker.example' + path, {
+        headers: { 'sec-fetch-mode': 'navigate' },
+      }), env);
+      assert.equal(response.status, status);
+      assert.match(response.headers.get('content-type') ?? '', /application\/json/);
+    }
+    assert.equal(await (await worker.fetch(new Request('https://worker.example/admin'), env)).text(), 'SPA');
+  });
+
+  it('uses the Worker IP and bindings with the same database rate-limit key as Netlify', async (t) => {
+    const ip = '192.0.2.4';
+    const env = { ...config, TURNSTILE_HOSTNAMES: 'worker.example,aminakids.netlify.app' };
+    let verifiedHost = 'aminakids.netlify.app';
+    let rateAllowed = false;
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (input, init) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/siteverify')) {
+        assert.equal(new URLSearchParams(String(init.body)).get('remoteip'), ip);
+        return Response.json({ success: true, hostname: verifiedHost, action: 'create_order' });
+      }
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer test-service-role-key');
+      if (url.endsWith('/consume_order_rate_limit')) {
+        assert.equal(JSON.parse(init.body).p_ip_fingerprint, createHmac('sha256', config.ORDER_RATE_LIMIT_SECRET).update(ip).digest('hex'));
+        return Response.json(rateAllowed);
+      }
+      assert.equal(url, env.SUPABASE_URL + '/rest/v1/rpc/create_order_secure');
+      assert.deepEqual(JSON.parse(init.body), { p_promo_code: 'TEST' });
+      return Response.json([{ order_id: 'test-order' }]);
+    });
+    const send = () => worker.fetch(new Request('https://worker.example/api/create-order', {
+      method: 'POST',
+      headers: { origin: 'https://worker.example', 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: JSON.stringify({ turnstile_token: 'test-token', p_promo_code: 'TEST' }),
+    }), env);
+
+    assert.equal((await send()).status, 403);
+    assert.equal(calls.length, 1);
+    verifiedHost = 'worker.example';
+    assert.equal((await send()).status, 429);
+    assert.equal(calls.length, 3);
+    rateAllowed = true;
+    const response = await send();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { data: [{ order_id: 'test-order' }] });
   });
 });
