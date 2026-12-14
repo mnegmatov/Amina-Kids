@@ -887,7 +887,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                           type="number"
                           min={0}
                           max={100}
-                          step="0.1"
+                          step="0.001"
                           className={fieldClass}
                           value={selectedPin.x_percent}
                           onChange={(e) =>
@@ -901,7 +901,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                           type="number"
                           min={0}
                           max={100}
-                          step="0.1"
+                          step="0.001"
                           className={fieldClass}
                           value={selectedPin.y_percent}
                           onChange={(e) =>

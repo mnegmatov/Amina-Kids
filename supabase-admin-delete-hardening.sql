@@ -44,6 +44,28 @@ begin
   end if;
 end $$;
 
+-- Supabase Storage requires admins to be able to SELECT the object row before
+-- the Storage API can delete or replace it. Without this policy delete calls
+-- succeed with HTTP 200 and an empty array, leaving orphaned files behind.
+do $$
+begin
+  if to_regclass('storage.objects') is not null then
+    execute $policy$drop policy if exists "Admins can view product images" on storage.objects$policy$;
+    execute $policy$create policy "Admins can view product images"
+      on storage.objects
+      for select
+      to authenticated
+      using (
+        bucket_id = 'product-images'
+        and exists (select 1 from public.admin_users au where au.user_id = auth.uid())
+      )$policy$;
+  end if;
+end $$;
+
+-- RLS already limits review deletion to admins; make sure the table grant
+-- exists on environments created from migrations only.
+grant delete on public.product_reviews to authenticated;
+
 -- Return a structured result:
 --   {deleted:true,...}                                  product deleted
 --   {deleted:false,archived:true,reason:'order_history'} product has sales history
