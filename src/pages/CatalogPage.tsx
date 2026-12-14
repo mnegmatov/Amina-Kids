@@ -1,3 +1,4 @@
+import { AGE_OPTIONS, matchesCatalogVariant, type AgeBand } from '../lib/catalogOptions';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Product, ProductCategory, FilterState, ProductColor } from '../types';
 import type { ProductCollection } from '../lib/collections';
@@ -48,7 +49,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     category: initialCategory,
     subcategory: 'all',
     gender: 'all',
-    ageGroup: 'all',
+    ageBands: [],
     sizes: [],
     colors: [],
     minPrice: 0,
@@ -58,6 +59,13 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     sortBy: 'popular',
   });
 
+  const toggleAge = (age: AgeBand) => setFilters((current) => ({
+    ...current,
+    ageBands: current.ageBands.includes(age)
+      ? current.ageBands.filter((value) => value !== age)
+      : [...current.ageBands, age],
+  }));
+
   const categoryLabels: Record<string, string> = {
     girls: 'Девочкам',
     boys: 'Мальчикам',
@@ -65,21 +73,29 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     accessories: 'Аксессуары',
   };
 
-  const availableColors = [
-    { name: 'Пудрово-розовый', hex: '#E2A69B' },
-    { name: 'Какао', hex: '#4A3A0B' },
-    { name: 'Молочный', hex: '#F7F1E5' },
-    { name: 'Песочный', hex: '#D2B48C' },
-    { name: 'Корица', hex: '#A0522D' },
-    { name: 'Шалфей', hex: '#9CAF88' },
-  ];
+  const availableColors = [...new Map<string, ProductColor>(products.flatMap((product) => product.colors).map((color) => [color.hex, color])).values()];
+  const availableSizes = [...new Set<string>(products.flatMap((product) => product.sizes))].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }));
+  const sizeFilter = (
+    <fieldset className="space-y-2 border-t border-[#E8E0D5] pt-3">
+      <legend className="text-xs font-bold">Размер</legend>
+      <div className="flex flex-wrap gap-2">
+        {availableSizes.map((size) => (
+          <label key={size} className="flex min-h-9 items-center gap-1 rounded-lg bg-[#FAF6F0] px-2 text-xs">
+            <input type="checkbox" checked={filters.sizes.includes(size)} onChange={() => setFilters((current) => ({
+              ...current, sizes: current.sizes.includes(size) ? current.sizes.filter((value) => value !== size) : [...current.sizes, size],
+            }))} />{size}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 
   const handleResetFilters = () => {
     setFilters({
       category: 'all',
       subcategory: 'all',
       gender: 'all',
-      ageGroup: 'all',
+      ageBands: [],
       sizes: [],
       colors: [],
       minPrice: 0,
@@ -106,11 +122,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         if (selectedCollection ? p.collectionId !== selectedCollection.id : p.showInCatalog === false) return false;
         if (filters.category !== 'all' && p.category !== filters.category) return false;
         if (filters.gender !== 'all' && p.gender !== filters.gender && p.gender !== 'unisex') return false;
-        if (filters.ageGroup !== 'all' && p.ageGroup !== filters.ageGroup) return false;
+        if (!matchesCatalogVariant(p, filters.sizes, filters.colors, filters.ageBands)) return false;
         if (filters.onlyDiscount && !p.discount) return false;
         if (p.price < filters.minPrice || p.price > filters.maxPrice) return false;
-        if (filters.sizes.length > 0 && !p.sizes.some((s) => filters.sizes.includes(s))) return false;
-        if (filters.colors.length > 0 && !p.colors.some((c) => filters.colors.includes(c.hex))) return false;
         if (
           filters.searchQuery &&
           !p.name.toLowerCase().includes(filters.searchQuery.toLowerCase()) &&
@@ -121,6 +135,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         return true;
       })
       .sort((a, b) => {
+        if (filters.sortBy === 'rating') return b.rating - a.rating || b.reviewsCount - a.reviewsCount;
         if (filters.sortBy === 'price-asc') return a.price - b.price;
         if (filters.sortBy === 'price-desc') return b.price - a.price;
         if (filters.sortBy === 'discount') return (b.discount || 0) - (a.discount || 0);
@@ -132,7 +147,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const activeFiltersCount =
     (filters.category !== 'all' ? 1 : 0) +
     (filters.gender !== 'all' ? 1 : 0) +
-    (filters.ageGroup !== 'all' ? 1 : 0) +
+    filters.ageBands.length +
     (filters.onlyDiscount ? 1 : 0) +
     filters.sizes.length +
     filters.colors.length +
@@ -246,21 +261,18 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             </ul>
           </div>
 
+          {sizeFilter}
           {/* Age Group */}
           <div className="space-y-2 border-t border-[#E8E0D5] pt-4">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A695D]">Возраст</span>
             <div className="flex flex-col gap-1 text-xs">
-              {[
-                { id: 'all', label: 'Все возрасты' },
-                { id: '0-2', label: '0–2 года' },
-                { id: '2-5', label: '2–5 лет' },
-                { id: '6-10', label: '6–10 лет' },
-              ].map((age) => (
+              {AGE_OPTIONS.map((age) => (
                 <button
                   key={age.id}
-                  onClick={() => setFilters({ ...filters, ageGroup: age.id as FilterState['ageGroup'] })}
+                  onClick={() => toggleAge(age.id)}
+                  aria-pressed={filters.ageBands.includes(age.id)}
                   className={`text-left py-1.5 px-2 rounded-lg transition-colors cursor-pointer ${
-                    filters.ageGroup === age.id
+                    filters.ageBands.includes(age.id)
                       ? 'bg-[#F8EBE8] text-[#4A3A0B] font-bold'
                       : 'text-[#4A3A0B]/80 hover:bg-[#FAF6F0]'
                   }`}
@@ -370,6 +382,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 className="bg-[#FAF6F0] border border-[#E8E0D5] rounded-2xl py-2 px-3.5 text-base sm:text-xs font-semibold text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] min-h-[44px] cursor-pointer"
               >
                 <option value="popular">По популярности</option>
+                <option value="rating">По рейтингу</option>
                 <option value="price-asc">Сначала дешевле</option>
                 <option value="price-desc">Сначала дороже</option>
                 <option value="discount">По размеру скидки</option>
@@ -402,7 +415,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       </button>
                     </motion.span>
                   )}
-                  {filters.ageGroup !== 'all' && (
+                  {filters.ageBands.length > 0 && (
                     <motion.span
                       layout
                       initial={{ opacity: 0, scale: 0.8 }}
@@ -411,9 +424,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       transition={{ duration: 0.15 }}
                       className="inline-flex items-center gap-1.5 pl-3 pr-1 py-0.5 bg-[#FAF6F0] text-[#4A3A0B] text-xs font-semibold rounded-full border border-[#E8E0D5]"
                     >
-                      <span>Возраст: {filters.ageGroup}</span>
+                      <span>Возраст: {AGE_OPTIONS.filter(({ id }) => filters.ageBands.includes(id)).map(({ label }) => label).join(', ')}</span>
                       <button
-                        onClick={() => setFilters({ ...filters, ageGroup: 'all' })}
+                        onClick={() => setFilters({ ...filters, ageBands: [] })}
                         className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:text-[#E2A69B] cursor-pointer"
                         aria-label="Удалить фильтр возраста"
                       >
@@ -558,7 +571,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               </div>
 
               {/* Scrollable Filter Content */}
-              <div className="overflow-y-auto p-4 sm:p-6 space-y-6 flex-1">
+              <div className="min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 flex-1">
                 {/* Category */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-[#4A3A0B] uppercase tracking-wider">
@@ -588,22 +601,19 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 </div>
 
                 {/* Age */}
+                {sizeFilter}
                 <div className="space-y-2 pt-4 border-t border-[#E8E0D5]">
                   <label className="text-xs font-bold text-[#4A3A0B] uppercase tracking-wider">
                     Возраст
                   </label>
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    {[
-                      { id: 'all', label: 'Все возрасты' },
-                      { id: '0-2', label: '0–2 года' },
-                      { id: '2-5', label: '2–5 лет' },
-                      { id: '6-10', label: '6–10 лет' },
-                    ].map((age) => (
+                    {AGE_OPTIONS.map((age) => (
                       <button
                         key={age.id}
-                        onClick={() => setFilters({ ...filters, ageGroup: age.id as FilterState['ageGroup'] })}
+                        onClick={() => toggleAge(age.id)}
+                  aria-pressed={filters.ageBands.includes(age.id)}
                         className={`p-2.5 rounded-xl text-left font-semibold border transition-all cursor-pointer ${
-                          filters.ageGroup === age.id
+                          filters.ageBands.includes(age.id)
                             ? 'bg-[#F8EBE8] border-[#E2A69B] text-[#4A3A0B] font-bold shadow-sm'
                             : 'bg-[#FAF6F0] border-[#E8E0D5] text-[#7A695D]'
                         }`}

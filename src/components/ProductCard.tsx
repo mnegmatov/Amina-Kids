@@ -1,7 +1,9 @@
+import { imagesForColor, variantChoices } from '../lib/catalogOptions';
 import React, { useState } from 'react';
 import { Product, ProductColor } from '../types';
 import { Heart, Check } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { ProductRating } from './ProductRating';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface ProductCardProps {
@@ -26,15 +28,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     product.colors[0] ?? FALLBACK_COLOR
   );
-  const [selectedSize] = useState<string>(product.sizes[0] ?? 'Стандарт');
+  const selectedSize = variantChoices(product, selectedColor).find(({ stock }) => stock > 0)?.size;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [added, setAdded] = useState(false);
 
-  const images = product.images.length > 0 ? product.images : ['/editorial/photo-pending.png'];
-  const currentImage = images[activeImageIndex] ?? images[0];
+  const images = imagesForColor(product, selectedColor);
+  const currentImage = images[activeImageIndex] ?? images[0] ?? '/editorial/photo-pending.png';
 
   const handleAdd = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!selectedSize) return;
     onAddToCart(product, selectedColor, selectedSize);
     setAdded(true);
     setTimeout(() => setAdded(false), 1600);
@@ -71,7 +74,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') handleCardClick();
+        if (e.key === 'Enter' && e.currentTarget === e.target) handleCardClick();
       }}
       aria-label={`Товар: ${product.name}, цена: ${formatPrice(product.price)} сомони`}
     >
@@ -148,7 +151,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               className="flex items-center gap-1.5 mb-1.5"
               onClick={(e) => e.stopPropagation()}
             >
-              {product.colors.slice(0, 4).map((color, index) => {
+              {product.colors.slice(0, 4).map((color) => {
                 const isSelected = selectedColor.name === color.name;
                 return (
                   <button
@@ -156,10 +159,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     type="button"
                     onClick={() => {
                       setSelectedColor(color);
-                      if (images.length > 1) {
-                        setActiveImageIndex(index % images.length);
-                      }
+                      setActiveImageIndex(0);
+                      setAdded(false);
                     }}
+                    aria-pressed={isSelected}
                     title={color.name}
                     className="w-5 h-5 flex items-center justify-center cursor-pointer rounded-full shrink-0"
                     aria-label={`Выбрать цвет: ${color.name}`}
@@ -190,6 +193,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             {product.name}
           </h4>
 
+          <ProductRating rating={product.rating} count={product.reviewsCount} />
+
           {/* Price */}
           <div className="flex items-baseline gap-2 mt-0.5">
             <span className="text-[13px] sm:text-sm font-medium text-[#6E5D4F] tabular-nums whitespace-nowrap">
@@ -207,6 +212,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <button
           type="button"
           onClick={handleAdd}
+          disabled={!selectedSize}
           className={`mt-3 w-full min-h-[38px] sm:min-h-[40px] px-3 py-2 rounded-full text-xs font-medium transition-all duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] flex items-center justify-center gap-1.5 cursor-pointer ${
             added
               ? 'bg-[#4A3A0B] text-[#F7F1E5] border border-[#4A3A0B]'

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   LayoutDashboard,
   Package,
@@ -9,6 +9,9 @@ import {
   Star,
   LogOut,
   ExternalLink,
+  Search,
+  ArrowRight,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { navigate } from './navigation';
@@ -25,16 +28,23 @@ interface AdminShellProps {
   title: string;
   subtitle?: string;
   user?: User | null;
+  pendingOrdersCount?: number;
   headerActions?: React.ReactNode;
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: { path: AdminPath; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { path: '/admin', label: 'Обзор', icon: LayoutDashboard },
-  { path: '/admin/products', label: 'Товары', icon: Package },
-  { path: '/admin/orders', label: 'Заказы', icon: ShoppingBag },
-  { path: '/admin/promo-codes', label: 'Промокоды', icon: Tag },
-  { path: '/admin/reviews', label: 'Отзывы', icon: Star },
+const NAV_ITEMS: {
+  path: AdminPath;
+  label: string;
+  mobileLabel: string;
+  keywords: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { path: '/admin', label: 'Обзор', mobileLabel: 'Обзор', keywords: 'дашборд статистика выручка сводка', icon: LayoutDashboard },
+  { path: '/admin/orders', label: 'Заказы', mobileLabel: 'Заказы', keywords: 'доставка канбан клиенты whatsapp накладная', icon: ShoppingBag },
+  { path: '/admin/products', label: 'Товары', mobileLabel: 'Товары', keywords: 'каталог модели остатки коллекции витрина', icon: Package },
+  { path: '/admin/promo-codes', label: 'Промокоды', mobileLabel: 'Промо', keywords: 'скидки купоны акции', icon: Tag },
+  { path: '/admin/reviews', label: 'Отзывы', mobileLabel: 'Отзывы', keywords: 'модерация оценки покупатели', icon: Star },
 ];
 
 export const AdminShell: React.FC<AdminShellProps> = ({
@@ -42,14 +52,46 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   title,
   subtitle,
   user,
+  pendingOrdersCount = 0,
   headerActions,
   children,
 }) => {
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState('');
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((prev) => !prev);
+      } else if (event.key === 'Escape' && commandOpen) {
+        setCommandOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandOpen]);
+
+  const commandResults = useMemo(() => {
+    const q = commandQuery.trim().toLowerCase();
+    if (!q) return NAV_ITEMS;
+    return NAV_ITEMS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.keywords.includes(q),
+    );
+  }, [commandQuery]);
+
+  const openPalette = () => {
+    setCommandQuery('');
+    setCommandOpen(true);
+  };
+
   return (
     <div className="min-h-screen bg-[#F7F1E5] text-[#4A3A0B] flex flex-col lg:flex-row">
       {/* Desktop Sticky Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:sticky lg:top-0 lg:h-screen bg-[#FAF6F0] border-r border-[#E6DDD0] px-4 py-6 justify-between">
-        <div className="space-y-8">
+        <div className="space-y-6">
           {/* Brand Lockup */}
           <button
             type="button"
@@ -59,18 +101,33 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <img
               src="/logo-bear.png"
               alt="Amina Kids"
-              className="w-8 h-8 object-contain shrink-0 transition-transform group-hover:scale-105"
-              width={32}
-              height={32}
+              className="w-9 h-9 object-contain shrink-0 transition-transform group-hover:scale-105"
+              width={36}
+              height={36}
             />
             <div>
               <span className="font-serif text-base tracking-[0.06em] uppercase text-[#4A3A0B] block leading-none">
                 Amina Kids
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C88B80] block mt-1">
-                Управление бутиком
+                Amina OS · Бутик
               </span>
             </div>
+          </button>
+
+          {/* Quick Command Trigger */}
+          <button
+            type="button"
+            onClick={openPalette}
+            className="w-full min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-[#E6DDD0] hover:border-[#C88B80] text-xs text-[#7A695D] flex items-center justify-between transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Search className="w-3.5 h-3.5 text-[#7A695D]" />
+              <span>Быстрый переход</span>
+            </span>
+            <kbd className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#FAF6F0] border border-[#E6DDD0] text-[#7A695D]">
+              ⌘K
+            </kbd>
           </button>
 
           {/* Navigation */}
@@ -78,12 +135,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activePath === item.path;
+              const showBadge = item.path === '/admin/orders' && pendingOrdersCount > 0;
               return (
                 <button
                   key={item.path}
                   type="button"
                   onClick={() => navigate(item.path)}
-                  className={`relative w-full min-h-[42px] px-3.5 py-2.5 rounded-full text-xs font-medium flex items-center gap-3 transition-colors cursor-pointer active:scale-[0.98] ${
+                  className={`relative w-full min-h-[42px] px-3.5 py-2.5 rounded-full text-xs font-medium flex items-center justify-between transition-colors cursor-pointer active:scale-[0.98] ${
                     isActive
                       ? 'text-[#F7F1E5]'
                       : 'text-[#4A3A0B]/75 hover:text-[#4A3A0B] hover:bg-[#EFE7D8]/70'
@@ -96,8 +154,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       className="absolute inset-0 bg-[#4A3A0B] rounded-full shadow-xs"
                     />
                   )}
-                  <Icon className="w-4 h-4 relative z-10 shrink-0" />
-                  <span className="relative z-10">{item.label}</span>
+                  <span className="relative z-10 flex items-center gap-3">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  {showBadge && (
+                    <span className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-[#E2A69B] text-white text-[10px] font-bold inline-flex items-center justify-center">
+                      {pendingOrdersCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -110,7 +175,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             href="/"
             className="w-full min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-[#E6DDD0] text-xs font-medium text-[#4A3A0B] hover:border-[#4A3A0B] transition-colors flex items-center justify-between"
           >
-            <span>Открыть магазин</span>
+            <span>Витрина магазина</span>
             <ExternalLink className="w-3.5 h-3.5 text-[#7A695D]" />
           </a>
 
@@ -132,21 +197,34 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         </div>
       </aside>
 
-      {/* Mobile Top Header & Capsule Nav */}
+      {/* Mobile Slim Sticky Top Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#E6DDD0]">
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
+        <div className="px-4 py-2.5 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => navigate('/admin')}
             className="flex items-center gap-2 text-left cursor-pointer"
           >
             <img src="/logo-bear.png" alt="Amina Kids" className="w-7 h-7 object-contain" width={28} height={28} />
-            <span className="font-serif text-base tracking-[0.06em] uppercase text-[#4A3A0B]">
-              Amina Kids
-            </span>
+            <div>
+              <span className="font-serif text-sm tracking-[0.06em] uppercase text-[#4A3A0B] block leading-none">
+                Amina Kids
+              </span>
+              <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#C88B80] block mt-0.5">
+                Amina OS
+              </span>
+            </div>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={openPalette}
+              aria-label="Быстрый переход"
+              className="min-h-[36px] min-w-[36px] rounded-full bg-white border border-[#E6DDD0] text-[#4A3A0B] inline-flex items-center justify-center cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
             <a
               href="/"
               className="min-h-[36px] px-3 rounded-full bg-white border border-[#E6DDD0] text-[11px] font-medium text-[#4A3A0B] inline-flex items-center gap-1"
@@ -164,33 +242,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </button>
           </div>
         </div>
-
-        <nav
-          className="px-4 pb-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-          aria-label="Разделы админки (мобильная навигация)"
-        >
-          {NAV_ITEMS.map((item) => {
-            const isActive = activePath === item.path;
-            return (
-              <button
-                key={item.path}
-                type="button"
-                onClick={() => navigate(item.path)}
-                className={`relative min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-[#4A3A0B] text-[#F7F1E5]'
-                    : 'bg-white text-[#4A3A0B]/80 border border-[#E6DDD0]'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 pb-24 lg:pb-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9 space-y-6 sm:space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E6DDD0] pb-5">
             <div>
@@ -207,6 +262,129 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           {children}
         </div>
       </div>
+
+      {/* Native Mobile Bottom Tab Bar */}
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E6DDD0] px-2 pt-1.5 pb-safe"
+        aria-label="Разделы админки (мобильная навигация)"
+      >
+        <div className="grid grid-cols-5 gap-1 pb-1.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activePath === item.path;
+            const hasPending = item.path === '/admin/orders' && pendingOrdersCount > 0;
+            return (
+              <button
+                key={item.path}
+                type="button"
+                aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => navigate(item.path)}
+                className={`relative min-h-[48px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                  isActive ? 'text-[#4A3A0B]' : 'text-[#7A695D]'
+                }`}
+              >
+                <span
+                  className={`relative px-3 py-1 rounded-full transition-colors ${
+                    isActive ? 'bg-[#4A3A0B] text-[#F7F1E5]' : ''
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {hasPending && (
+                    <span className="absolute -top-0.5 right-1 w-2 h-2 rounded-full bg-[#E2A69B] ring-2 ring-[#FAF6F0]" />
+                  )}
+                </span>
+                <span className="truncate max-w-full">{item.mobileLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* Command Palette Modal (⌘K) */}
+      <AnimatePresence>
+        {commandOpen && (
+          <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-20 sm:pt-28" role="presentation">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 bg-[#4A3A0B]/25 backdrop-blur-xs"
+              onClick={() => setCommandOpen(false)}
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Быстрый переход по админке"
+              initial={{ opacity: 0, y: -12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
+              className="relative z-10 w-full max-w-md bg-white rounded-[24px] border border-[#EBE3D6] shadow-[0_24px_60px_rgba(74,58,11,0.16)] overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-[#EFE7D8] flex items-center gap-2.5">
+                <Search className="w-4 h-4 text-[#7A695D] shrink-0" />
+                <input
+                  autoFocus
+                  value={commandQuery}
+                  onChange={(event) => setCommandQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && commandResults[0]) {
+                      navigate(commandResults[0].path);
+                      setCommandOpen(false);
+                    }
+                  }}
+                  placeholder="Куда перейти? (товары, заказы, промо...)"
+                  className="flex-1 text-sm text-[#4A3A0B] placeholder:text-[#7A695D]/70 outline-none bg-transparent"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCommandOpen(false)}
+                  className="p-1.5 rounded-full text-[#7A695D] hover:bg-[#FAF6F0] cursor-pointer"
+                  aria-label="Закрыть поиск"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-2 max-h-72 overflow-y-auto space-y-1">
+                {commandResults.map((item) => {
+                  const Icon = item.icon;
+                  const active = activePath === item.path;
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => {
+                        navigate(item.path);
+                        setCommandOpen(false);
+                      }}
+                      className={`w-full px-3.5 py-2.5 rounded-2xl text-xs font-medium flex items-center justify-between cursor-pointer transition-colors ${
+                        active ? 'bg-[#FAF6F0] text-[#4A3A0B] font-semibold' : 'text-[#4A3A0B]/80 hover:bg-[#FAF6F0]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className="w-4 h-4 text-[#C88B80]" />
+                        <span>{item.label}</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#7A695D]" />
+                    </button>
+                  );
+                })}
+                <a
+                  href="/"
+                  className="w-full px-3.5 py-2.5 rounded-2xl text-xs font-medium text-[#7A695D] hover:text-[#4A3A0B] hover:bg-[#FAF6F0] flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ExternalLink className="w-4 h-4 text-[#C88B80]" />
+                    <span>Открыть витрину магазина</span>
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

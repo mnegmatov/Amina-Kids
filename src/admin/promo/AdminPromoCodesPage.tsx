@@ -203,7 +203,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
   }, [pendingDeleteId, deleting]);
 
   const inputClass =
-    'w-full px-3.5 py-2.5 min-h-[44px] rounded-xl border border-[#E8E0D5] text-sm text-[#33261D] focus:outline-none focus:border-[#E2A69B] transition-colors';
+    'w-full px-4 py-2.5 min-h-[44px] rounded-2xl border border-[#E6DDD0] bg-[#FAF6F0]/60 text-sm text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] focus:bg-white transition-colors';
   const labelClass = 'block text-[11px] font-bold text-[#7A695D] uppercase tracking-wide mb-1.5';
 
   const headerActions =
@@ -340,12 +340,12 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
               </div>
             </div>
 
-            <label className="flex items-center gap-2.5 text-sm text-[#33261D] cursor-pointer w-fit min-h-[44px] py-1">
+            <label className="flex items-center gap-2.5 text-sm text-[#4A3A0B] cursor-pointer w-fit min-h-[44px] py-1">
               <input
                 type="checkbox"
                 checked={form.is_active}
                 onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                className="w-4 h-4 accent-[#E2A69B] cursor-pointer"
+                className="w-4 h-4 accent-[#4A3A0B] cursor-pointer"
               />
               <span className="font-medium">Активен</span>
             </label>
@@ -401,9 +401,9 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
               </div>
             ) : promoCodes.length === 0 ? (
               error ? null : (
-                <div className="bg-white rounded-2xl border border-[#E8E0D5] p-10 flex flex-col items-center text-center gap-2">
-                  <Tag className="w-8 h-8 text-[#E2A69B]" />
-                  <p className="text-sm font-semibold text-[#33261D]">Промокодов пока нет</p>
+                <div className="bg-white rounded-[22px] border border-[#EBE3D6] p-10 flex flex-col items-center text-center gap-2 shadow-[0_2px_10px_rgba(74,58,11,0.025)]">
+                  <Tag className="w-8 h-8 text-[#C88B80]" />
+                  <p className="font-serif text-base font-normal text-[#4A3A0B]">Промокодов пока нет</p>
                   <p className="text-xs text-[#7A695D]">Нажмите «Добавить промокод», чтобы создать первый.</p>
                 </div>
               )
@@ -446,10 +446,10 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                         <button
                           onClick={() => handleToggleActive(p)}
                           disabled={togglingId === p.id}
-                          className={`min-h-[40px] px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase transition-colors flex items-center justify-center cursor-pointer disabled:opacity-50 ${
+                          className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-[11px] font-bold uppercase transition-colors flex items-center justify-center cursor-pointer disabled:opacity-50 ${
                             p.is_active
-                              ? 'bg-green-50 text-green-700 hover:bg-green-100 border border-green-200/60'
-                              : 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200/60'
+                              ? 'bg-[#E8F5F0] text-[#2F7A43] hover:bg-[#DCF0E7] border border-[#CBE7DB]'
+                              : 'bg-[#FCE9E7] text-[#A14D46] hover:bg-[#F7D7D4] border border-[#E8D1CD]'
                           }`}
                           title="Нажмите, чтобы изменить статус"
                         >
@@ -459,7 +459,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => openEdit(p)}
-                            className="min-h-[40px] min-w-[40px] p-2 text-[#7A695D] hover:text-[#E2A69B] hover:bg-[#FAF6F0] rounded-xl transition-colors flex items-center justify-center cursor-pointer"
+                            className="min-h-[40px] min-w-[40px] p-2 text-[#7A695D] hover:text-[#4A3A0B] hover:bg-[#FAF6F0] rounded-full transition-colors flex items-center justify-center cursor-pointer"
                             title="Редактировать"
                             aria-label="Редактировать промокод"
                           >
@@ -467,7 +467,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                           </button>
                           <button
                             onClick={() => setPendingDeleteId(p.id)}
-                            className="min-h-[40px] min-w-[40px] p-2 text-[#7A695D] hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors flex items-center justify-center cursor-pointer"
+                            className="min-h-[40px] min-w-[40px] p-2 text-[#7A695D] hover:text-[#A14D46] hover:bg-[#FCE9E7] rounded-full transition-colors flex items-center justify-center cursor-pointer"
                             title="Удалить"
                             aria-label="Удалить промокод"
                           >
@@ -563,10 +563,10 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-promo-dialog-title"
-            className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-5 sm:p-6 border border-[#E8E0D5]"
+            className="relative w-full max-w-sm bg-white rounded-[24px] shadow-2xl p-6 border border-[#EBE3D6]"
           >
-            <h3 id="delete-promo-dialog-title" className="text-sm font-bold text-[#33261D] mb-2">Удалить промокод?</h3>
-            <p className="text-xs text-[#7A695D] leading-relaxed mb-4">
+            <h3 id="delete-promo-dialog-title" className="font-serif text-lg font-normal text-[#4A3A0B] mb-2">Удалить промокод?</h3>
+            <p className="text-xs text-[#7A695D] leading-relaxed mb-5">
               Действие необратимо. Уже оформленные заказы с этим промокодом не изменятся.
             </p>
             <div className="flex items-center justify-end gap-2.5">
@@ -574,7 +574,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                 type="button"
                 onClick={() => setPendingDeleteId(null)}
                 disabled={deleting}
-                className="min-h-[44px] px-4 py-2 border border-[#E8E0D5] text-xs font-bold text-[#7A695D] rounded-xl hover:bg-[#FAF6F0] transition-colors disabled:opacity-50 cursor-pointer"
+                className="min-h-[42px] px-4 py-2 border border-[#E6DDD0] text-xs font-semibold text-[#7A695D] rounded-full hover:bg-[#FAF6F0] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Отмена
               </button>
@@ -582,7 +582,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                 type="button"
                 onClick={confirmDelete}
                 disabled={deleting}
-                className="min-h-[44px] px-4 py-2 bg-red-500 text-white text-xs font-bold rounded-xl hover:bg-red-600 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
+                className="min-h-[42px] px-5 py-2 bg-[#A14D46] text-white text-xs font-semibold rounded-full hover:bg-[#8B3E38] active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer"
               >
                 {deleting ? 'Удаляем...' : 'Удалить'}
               </button>

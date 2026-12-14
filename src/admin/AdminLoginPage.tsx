@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { AlertTriangle, ArrowLeft } from 'lucide-react';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export const AdminLoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -11,6 +11,13 @@ export const AdminLoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
+
+    if (!isSupabaseConfigured) {
+      setError(
+        'Локально не настроены VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY. Добавьте их в .env.local или запустите npm run demo:admin.',
+      );
+      return;
+    }
 
     setError('');
     setSubmitting(true);
@@ -23,14 +30,19 @@ export const AdminLoginPage: React.FC = () => {
     setSubmitting(false);
 
     if (signInError) {
-      setError('Неверный email или пароль.');
+      const msg = signInError.message.toLowerCase();
+      if (msg.includes('fetch') || msg.includes('network')) {
+        setError('Не удалось подключиться к Supabase. Проверьте VITE_SUPABASE_URL и соединение.');
+      } else {
+        setError('Неверный email или пароль.');
+      }
     }
   };
 
   return (
     <div className="min-h-screen bg-[#F7F1E5] flex flex-col items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm bg-white rounded-[26px] border border-[#E6DDD0] shadow-[0_14px_40px_rgba(74,58,11,0.06)] p-7 sm:p-8">
-        <div className="flex flex-col items-center text-center mb-7">
+        <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/logo-bear.png"
             alt="Amina Kids"
@@ -43,6 +55,21 @@ export const AdminLoginPage: React.FC = () => {
           </h1>
           <p className="text-xs text-[#7A695D] mt-1">Вход для команды бутика</p>
         </div>
+
+        {!isSupabaseConfigured && (
+          <div className="mb-5 rounded-2xl border border-amber-200 bg-[#FFF8E8] p-3.5 text-[11px] leading-relaxed text-[#7A5708] space-y-1.5">
+            <div className="flex items-center gap-1.5 font-bold">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>Supabase не подключён локально</span>
+            </div>
+            <p>
+              Укажите <code className="font-mono font-semibold">VITE_SUPABASE_URL</code> и{' '}
+              <code className="font-mono font-semibold">VITE_SUPABASE_PUBLISHABLE_KEY</code> в{' '}
+              <code className="font-mono font-semibold">.env.local</code>, либо запустите{' '}
+              <code className="font-mono font-semibold">npm run demo:admin</code> для локальной проверки с тестовыми данными.
+            </p>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -76,7 +103,7 @@ export const AdminLoginPage: React.FC = () => {
           </div>
 
           {error && (
-            <p className="text-[11px] font-medium text-red-600 bg-red-50 border border-red-200 rounded-2xl px-3.5 py-2.5">
+            <p className="text-[11px] font-medium text-[#A14D46] bg-[#FCE9E7] border border-[#E8D1CD] rounded-2xl px-3.5 py-2.5 leading-relaxed">
               {error}
             </p>
           )}

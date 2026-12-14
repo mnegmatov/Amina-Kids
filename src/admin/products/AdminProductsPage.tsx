@@ -9,6 +9,10 @@ import {
   CheckCircle2,
   PackageX,
   ImageOff,
+  Search,
+  SlidersHorizontal,
+  Archive,
+  RotateCcw,
 } from 'lucide-react';
 import { formatPrice } from '../../utils/format';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
@@ -25,7 +29,8 @@ import {
 } from './adminProducts';
 import { fetchProductCollections, type ProductCollection } from '../../lib/collections';
 import { AdminCollections } from './AdminCollections';
-import { AdminProductForm } from './AdminProductForm';
+import { AdminProductForm, hasProductDraft } from './AdminProductForm';
+import { QuickStock } from './QuickStock';
 
 const CATEGORY_LABELS: Record<string, string> = {
   girls: 'Девочкам',
@@ -44,6 +49,7 @@ interface AdminProductsPageProps {
 }
 
 export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) => {
+  const adminId = user?.id ?? 'admin';
   const [collections, setCollections] = useState<ProductCollection[]>([]);
   const [products, setProducts] = useState<AdminProductListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,6 +61,9 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   const [archivingId, setArchivingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [quickStock, setQuickStock] = useState<AdminProductListItem | null>(null);
 
   const loadCollections = useCallback(async () => setCollections(await fetchProductCollections()), []);
 
@@ -140,6 +149,17 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
     }
   };
 
+  const filtered = products.filter((product) => {
+    const search = query.trim().toLowerCase();
+    const matchesSearch =
+      !search || product.name.toLowerCase().includes(search) || product.id.toLowerCase().includes(search);
+    if (!matchesSearch) return false;
+    if (statusFilter === 'active') return !product.archived_at && product.in_stock;
+    if (statusFilter === 'empty') return product.totalStock <= 0;
+    if (statusFilter === 'archived') return Boolean(product.archived_at);
+    return true;
+  });
+
   useBodyScrollLock(pendingDeleteId !== null);
 
   useEffect(() => {
@@ -160,7 +180,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
         className="flex items-center gap-1.5 min-h-[42px] px-5 py-2.5 bg-[#4A3A0B] text-[#F7F1E5] text-xs font-semibold rounded-full hover:bg-[#2C2008] active:scale-[0.97] transition-all cursor-pointer shadow-xs"
       >
         <Plus className="w-4 h-4" />
-        <span>Добавить товар</span>
+        <span>{hasProductDraft(adminId) ? 'Продолжить черновик' : 'Добавить товар'}</span>
       </button>
     ) : (
       <button
@@ -175,29 +195,28 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   return (
     <AdminShell
       activePath="/admin/products"
-      title="Товары"
+      title={view.mode === 'list' ? 'Товары и коллекции' : view.mode === 'create' ? 'Студия · Новый товар' : 'Студия · Редактор товара'}
       subtitle={
         view.mode === 'list'
           ? loading
             ? 'Загружаем каталог...'
-            : `Моделей в каталоге: ${products.length}`
-          : view.mode === 'create'
-            ? 'Добавление новой модели'
-            : 'Редактирование модели'
+            : `Моделей в каталоге: ${products.length} · Коллекций: ${collections.length}`
+          : 'Редактируйте детали, галереи по цветам и живое размещение на витрине'
       }
       user={user}
       headerActions={headerActions}
     >
       <div>
         {successMessage && (
-          <div className="mb-5 flex items-center gap-2 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700">
+          <div className="mb-5 flex items-center gap-2 px-4 py-3 rounded-2xl bg-[#E8F5F0] border border-[#CBE7DB] text-[#2F7A43]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <p className="text-xs font-medium">{successMessage}</p>
+            <p className="text-xs font-semibold">{successMessage}</p>
           </div>
         )}
 
         {view.mode === 'create' && (
           <AdminProductForm
+            adminId={adminId}
             collections={collections}
             onCancel={backToList}
             onSaved={() => handleSaved('Товар успешно создан.')}
@@ -206,6 +225,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
 
         {view.mode === 'edit' && (
           <AdminProductForm
+            adminId={adminId}
             collections={collections}
             initialProduct={view.product}
             initialVariants={view.variants}
@@ -216,17 +236,51 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
 
         {view.mode === 'list' && (
           <>
-            <AdminCollections collections={collections} onSaved={loadCollections} />
+            <AdminCollections products={products} collections={collections} onSaved={loadCollections} />
+
+            <div className="my-4 flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#7A695D] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  aria-label="Поиск товаров"
+                  placeholder="Поиск по названию или ID"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="w-full min-h-[44px] rounded-full border border-[#E6DDD0] bg-white pl-10 pr-4 text-sm text-[#4A3A0B] outline-none focus:border-[#E2A69B]"
+                />
+              </div>
+              <select
+                aria-label="Статус товаров"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="min-h-[44px] rounded-full border border-[#E6DDD0] bg-white px-4 text-sm font-medium text-[#4A3A0B] outline-none cursor-pointer"
+              >
+                <option value="all">Все товары</option>
+                <option value="active">На витрине</option>
+                <option value="empty">Нет в наличии</option>
+                <option value="archived">Архив</option>
+              </select>
+            </div>
+
+            {quickStock && (
+              <QuickStock
+                key={quickStock.id}
+                productId={quickStock.id}
+                productName={quickStock.name}
+                onClose={() => setQuickStock(null)}
+                onSaved={loadProducts}
+              />
+            )}
 
             {error && (
-              <div className="mb-5 flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600">
+              <div className="mb-5 flex items-start justify-between gap-3 px-4 py-3 rounded-2xl bg-[#FCE9E7] border border-[#E8D1CD] text-[#A14D46]">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <p className="text-xs font-medium leading-relaxed">{error}</p>
                 </div>
                 <button
                   onClick={loadProducts}
-                  className="shrink-0 text-[11px] font-bold text-red-600 hover:text-red-700 underline cursor-pointer"
+                  className="shrink-0 text-[11px] font-bold underline cursor-pointer"
                 >
                   Повторить
                 </button>
@@ -234,244 +288,311 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
             )}
 
             {loading ? (
-              <div className="bg-white rounded-2xl border border-[#E8E0D5] p-10 flex items-center justify-center">
+              <div className="bg-white rounded-[22px] border border-[#EBE3D6] p-12 flex items-center justify-center">
                 <div className="w-6 h-6 border-2 border-[#E2A69B] border-t-transparent rounded-full animate-spin" />
               </div>
-            ) : products.length === 0 ? (
+            ) : filtered.length === 0 ? (
               error ? null : (
-                <div className="bg-white rounded-2xl border border-[#E8E0D5] p-10 flex flex-col items-center text-center gap-2">
+                <div className="bg-white rounded-[22px] border border-[#EBE3D6] p-12 flex flex-col items-center text-center gap-2">
                   <PackageX className="w-8 h-8 text-[#E2A69B]" />
-                  <p className="text-sm font-semibold text-[#33261D]">Товаров пока нет</p>
-                  <p className="text-xs text-[#7A695D]">Нажмите «Добавить товар», чтобы создать первый.</p>
+                  <p className="text-sm font-semibold text-[#4A3A0B]">
+                    {products.length ? 'По этому запросу ничего не найдено' : 'Товаров пока нет'}
+                  </p>
                 </div>
               )
             ) : (
               <>
                 {/* Mobile Cards List (< md) */}
                 <div className="md:hidden space-y-3.5">
-                  {products.map((p) => (
-                    <div
-                      key={p.id}
-                      className="bg-white rounded-2xl border border-[#E8E0D5] shadow-xs p-4 space-y-3"
-                    >
-                      <div className="flex items-start gap-3">
-                        {p.images[0] ? (
-                          <img
-                            src={p.images[0]}
-                            alt={p.name}
-                            className="w-14 h-14 rounded-xl object-cover bg-[#F8EBE8] border border-[#E8E0D5]/60 shrink-0"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded-xl bg-[#F8EBE8] text-[#E2A69B] flex items-center justify-center shrink-0 border border-[#E8E0D5]/60">
-                            <ImageOff className="w-5 h-5" />
+                  {filtered.map((p) => {
+                    const collectionName = collections.find((c) => c.id === p.collection_id)?.name;
+                    return (
+                      <div
+                        key={p.id}
+                        className="bg-white rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] p-4 space-y-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          {p.images[0] ? (
+                            <img
+                              src={p.images[0]}
+                              alt={p.name}
+                              className="w-16 h-16 rounded-2xl object-cover bg-[#FAF6F0] border border-[#EBE3D6] shrink-0"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="w-16 h-16 rounded-2xl bg-[#F8EBE8] text-[#C88B80] flex items-center justify-center shrink-0 border border-[#EBE3D6]">
+                              <ImageOff className="w-5 h-5" />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-serif text-base font-normal text-[#4A3A0B] leading-snug line-clamp-2">
+                              {p.name}
+                            </h4>
+                            <p className="text-[11px] text-[#7A695D] mt-0.5">
+                              {CATEGORY_LABELS[p.category_id] ?? p.category_id}
+                              {p.subcategory ? ` · ${p.subcategory}` : ''}
+                            </p>
+                            <p className="text-[10px] text-[#7A695D]/80 font-mono mt-0.5 truncate">{p.id}</p>
                           </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <h4 className="text-sm font-bold text-[#33261D] leading-snug line-clamp-2">{p.name}</h4>
-                          <p className="text-[11px] text-[#7A695D] mt-0.5">
-                            {CATEGORY_LABELS[p.category_id] ?? p.category_id}
-                            {p.subcategory ? ` · ${p.subcategory}` : ''}
-                          </p>
-                          <p className="text-[10px] text-[#8A786A] font-mono mt-0.5">{p.id}</p>
                         </div>
-                      </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#F0E9E1] text-xs">
-                        <div>
-                          <span className="text-[11px] text-[#8A786A] block">Цена:</span>
-                          <span className="text-sm font-bold text-[#33261D]">{formatPrice(p.price)} сомони</span>
-                          {p.old_price != null && (
-                            <span className="text-[11px] text-[#7A695D] line-through ml-1.5">
-                              {formatPrice(p.old_price)} сомони
+                        <div className="flex items-center justify-between pt-2.5 border-t border-[#F0E9E1] text-xs">
+                          <div>
+                            <span className="text-[10px] uppercase tracking-wider text-[#7A695D] block">Цена</span>
+                            <span className="text-sm font-bold text-[#4A3A0B]">{formatPrice(p.price)} сомони</span>
+                            {p.old_price != null && (
+                              <span className="text-[11px] text-[#7A695D] line-through ml-1.5">
+                                {formatPrice(p.old_price)} с.
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-right">
+                            <span className="text-[10px] uppercase tracking-wider text-[#7A695D] block">Склад</span>
+                            <span className="font-semibold text-[#4A3A0B]">
+                              {p.variantCount} вар. · {p.totalStock} шт.
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full ${
+                              p.archived_at
+                                ? 'bg-[#EFE7D8] text-[#7A695D]'
+                                : p.in_stock
+                                  ? 'bg-[#E8F5F0] text-[#2F7A43]'
+                                  : 'bg-[#FCE9E7] text-[#A14D46]'
+                            }`}
+                          >
+                            {p.archived_at ? 'В архиве' : p.in_stock ? 'В наличии' : 'Нет в наличии'}
+                          </span>
+                          {p.is_new && (
+                            <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A]">
+                              Новинка
+                            </span>
+                          )}
+                          {p.is_hit && (
+                            <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF3D8] text-[#8B6508]">
+                              Хит
+                            </span>
+                          )}
+                          {collectionName && (
+                            <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EBE3D6] text-[#4A3A0B]">
+                              {collectionName}
+                            </span>
+                          )}
+                          {p.lowStockVariantCount > 0 && (
+                            <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF3D8] text-[#8B6508]">
+                              Мало: {p.lowStockVariantCount}
                             </span>
                           )}
                         </div>
 
-                        <div className="text-right">
-                          <span className="text-[11px] text-[#8A786A] block">Остаток:</span>
-                          <span className="font-semibold text-[#33261D]">{p.variantCount} вар. · {p.totalStock} шт.</span>
+                        <div className="pt-2.5 border-t border-[#F0E9E1] flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="min-h-[40px] px-3.5 rounded-full bg-[#FAF6F0] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] cursor-pointer"
+                            onClick={() => setQuickStock(p)}
+                          >
+                            Остатки
+                          </button>
+                          <button
+                            onClick={() => openEdit(p)}
+                            disabled={editLoadingId === p.id}
+                            className="flex-1 min-h-[40px] px-4 py-2 bg-[#4A3A0B] hover:bg-[#2C2008] text-[#F7F1E5] text-xs font-semibold rounded-full transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>
+                              {editLoadingId === p.id
+                                ? 'Загрузка...'
+                                : hasProductDraft(adminId, p.id)
+                                  ? 'Открыть черновик'
+                                  : 'Редактировать'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={archivingId !== null || deleting}
+                            onClick={() => void toggleArchive(p)}
+                            className="min-h-[40px] px-3 rounded-full border border-[#E6DDD0] bg-white text-xs font-semibold text-[#4A3A0B] disabled:opacity-50 cursor-pointer"
+                          >
+                            {p.archived_at ? 'Восстановить' : 'Архивировать'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setDeleteError('');
+                              setPendingDeleteId(p.id);
+                            }}
+                            className="min-h-[40px] min-w-[40px] px-2.5 bg-[#FCE9E7] hover:bg-[#F7D7D4] text-[#A14D46] rounded-full transition-colors flex items-center justify-center cursor-pointer"
+                            title="Удалить"
+                            aria-label="Удалить"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        {p.is_new && (
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#F8EBE8] text-[#E2A69B]">
-                            Новинка
-                          </span>
-                        )}
-                        {p.is_hit && (
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#FDF3E0] text-[#B8860B]">
-                            Хит
-                          </span>
-                        )}
-                        <span
-                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                            p.in_stock ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
-                          }`}
-                        >
-                          {p.archived_at ? 'В архиве' : p.in_stock ? 'В наличии' : 'Нет в наличии'}
-                        </span>
-                        {p.lowStockVariantCount > 0 && (
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
-                            Мало: {p.lowStockVariantCount} вар.
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="pt-2 border-t border-[#F0E9E1] flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => openEdit(p)}
-                          disabled={editLoadingId === p.id}
-                          className="flex-1 min-h-[44px] px-4 py-2 bg-[#FAF6F0] hover:bg-[#F3ECE0] active:scale-[0.99] text-[#33261D] text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 border border-[#E8E0D5]/80"
-                        >
-                          <Pencil className="w-3.5 h-3.5 text-[#7A695D]" />
-                          <span>{editLoadingId === p.id ? 'Загрузка...' : 'Редактировать'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={archivingId !== null || deleting}
-                          onClick={() => void toggleArchive(p)}
-                          className="min-h-[44px] px-2 text-xs font-semibold text-[#4A3A0B] underline disabled:opacity-50"
-                        >
-                          {p.archived_at ? 'Восстановить' : 'Архивировать'}
-                        </button>
-                        <button
-                          onClick={() => {
-                            setDeleteError('');
-                            setPendingDeleteId(p.id);
-                          }}
-                          className="min-h-[44px] min-w-[44px] px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl transition-colors flex items-center justify-center cursor-pointer border border-red-200/60"
-                          title="Удалить"
-                          aria-label="Удалить товар"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Desktop Table View (>= md) */}
                 <div className="hidden md:block bg-white rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] overflow-hidden overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[860px]">
+                  <table className="w-full text-left border-collapse min-w-[880px]">
                     <thead>
-                      <tr className="border-b border-[#E8E0D5] bg-[#FAF6F0]">
-                        <th className="px-4 py-3 text-[10px] font-bold text-[#7A695D] uppercase tracking-wide">Товар</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-[#7A695D] uppercase tracking-wide">Категория</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-[#7A695D] uppercase tracking-wide">Цена</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-[#7A695D] uppercase tracking-wide">Остаток</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-[#7A695D] uppercase tracking-wide">Статус</th>
-                        <th className="px-4 py-3 text-[10px] font-bold text-[#7A695D] uppercase tracking-wide text-right">
+                      <tr className="border-b border-[#E6DDD0] bg-[#FAF6F0]">
+                        <th className="px-5 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Товар</th>
+                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Категория и витрина</th>
+                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Цена</th>
+                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Остаток</th>
+                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Статус</th>
+                        <th className="px-5 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider text-right">
                           Действия
                         </th>
                       </tr>
                     </thead>
-                    <tbody>
-                      {products.map((p) => (
-                        <tr key={p.id} className="border-b border-[#E8E0D5] last:border-0 hover:bg-[#FAF6F0]/50">
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-3">
-                              {p.images[0] ? (
-                                <img
-                                  src={p.images[0]}
-                                  alt={p.name}
-                                  className="w-11 h-11 rounded-lg object-cover bg-[#F8EBE8] shrink-0"
-                                />
-                              ) : (
-                                <div className="w-11 h-11 rounded-lg bg-[#F8EBE8] text-[#E2A69B] flex items-center justify-center shrink-0">
-                                  <ImageOff className="w-4 h-4" />
+                    <tbody className="divide-y divide-[#F3ECE0]">
+                      {filtered.map((p) => {
+                        const collectionName = collections.find((c) => c.id === p.collection_id)?.name;
+                        return (
+                          <tr key={p.id} className="hover:bg-[#FAF6F0]/50 transition-colors">
+                            <td className="px-5 py-3.5">
+                              <div className="flex items-center gap-3">
+                                {p.images[0] ? (
+                                  <img
+                                    src={p.images[0]}
+                                    alt={p.name}
+                                    className="w-12 h-14 rounded-xl object-cover bg-[#FAF6F0] border border-[#EBE3D6] shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-12 h-14 rounded-xl bg-[#F8EBE8] text-[#C88B80] flex items-center justify-center shrink-0">
+                                    <ImageOff className="w-4 h-4" />
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-[#4A3A0B] truncate max-w-[230px]">{p.name}</p>
+                                  <p className="text-[11px] text-[#7A695D] font-mono truncate max-w-[200px]">{p.id}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-[#4A3A0B]">
+                              <div className="font-medium">
+                                {CATEGORY_LABELS[p.category_id] ?? p.category_id}
+                                {p.subcategory ? ` · ${p.subcategory}` : ''}
+                              </div>
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {p.show_on_home !== false && (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] text-[#7A695D]">
+                                    Главная
+                                  </span>
+                                )}
+                                {p.show_in_catalog !== false && (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] text-[#7A695D]">
+                                    Каталог
+                                  </span>
+                                )}
+                                {collectionName && (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A] font-medium">
+                                    {collectionName}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5 text-xs">
+                              <span className="font-bold text-[#4A3A0B] tabular-nums">{formatPrice(p.price)} с.</span>
+                              {p.old_price != null && (
+                                <div className="text-[11px] text-[#7A695D] line-through tabular-nums">
+                                  {formatPrice(p.old_price)} с.
                                 </div>
                               )}
-                              <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#33261D] truncate max-w-[220px]">{p.name}</p>
-                                <p className="text-[11px] text-[#7A695D]">{p.id}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-xs text-[#33261D]">
-                            {CATEGORY_LABELS[p.category_id] ?? p.category_id}
-                            <div className="text-[11px] text-[#7A695D]">{p.subcategory}</div>
-                          </td>
-                          <td className="px-4 py-3 text-xs">
-                            <span className="font-semibold text-[#33261D]">{formatPrice(p.price)} сомони</span>
-                            {p.old_price != null && (
-                              <div className="text-[11px] text-[#7A695D] line-through">{formatPrice(p.old_price)} сомони</div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-[#33261D]">
-                            <div>{p.variantCount} вар. · {p.totalStock} шт.</div>
-                            <div
-                              className={`text-[11px] font-semibold ${
-                                p.totalStock <= 0
-                                  ? 'text-red-600'
-                                  : p.lowStockVariantCount > 0
-                                    ? 'text-amber-700'
-                                    : 'text-emerald-700'
-                              }`}
-                            >
-                              {p.totalStock <= 0
-                                ? 'Нет в наличии'
-                                : p.lowStockVariantCount > 0
-                                  ? `Мало: ${p.lowStockVariantCount} вар.`
-                                  : 'В наличии'}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1">
-                              {p.is_new && (
-                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#F8EBE8] text-[#E2A69B]">
-                                  Новинка
-                                </span>
-                              )}
-                              {p.is_hit && (
-                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#FDF3E0] text-[#B8860B]">
-                                  Хит
-                                </span>
-                              )}
-                              <span
-                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                                  p.in_stock ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-[#4A3A0B]">
+                              <div className="tabular-nums">{p.variantCount} вар. · {p.totalStock} шт.</div>
+                              <div
+                                className={`text-[11px] font-semibold mt-0.5 ${
+                                  p.totalStock <= 0
+                                    ? 'text-[#A14D46]'
+                                    : p.lowStockVariantCount > 0
+                                      ? 'text-[#8B6508]'
+                                      : 'text-[#2F7A43]'
                                 }`}
                               >
-                                {p.archived_at ? 'В архиве' : p.in_stock ? 'В наличии' : 'Нет в наличии'}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                onClick={() => openEdit(p)}
-                                disabled={editLoadingId === p.id}
-                                className="p-2 text-[#7A695D] hover:text-[#E2A69B] transition-colors disabled:opacity-50 cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
-                                title="Редактировать"
-                                aria-label="Редактировать"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={archivingId !== null || deleting}
-                                onClick={() => void toggleArchive(p)}
-                                className="min-h-[44px] px-2 text-xs font-semibold text-[#4A3A0B] underline disabled:opacity-50"
-                              >
-                                {p.archived_at ? 'Восстановить' : 'Архивировать'}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setDeleteError('');
-                                  setPendingDeleteId(p.id);
-                                }}
-                                className="p-2 text-[#7A695D] hover:text-red-500 transition-colors cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
-                                title="Удалить"
-                                aria-label="Удалить"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                                {p.totalStock <= 0
+                                  ? 'Нет в наличии'
+                                  : p.lowStockVariantCount > 0
+                                    ? `Мало: ${p.lowStockVariantCount} вар.`
+                                    : 'В наличии'}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <div className="flex flex-wrap gap-1">
+                                {p.is_new && (
+                                  <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A]">
+                                    Новинка
+                                  </span>
+                                )}
+                                {p.is_hit && (
+                                  <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF3D8] text-[#8B6508]">
+                                    Хит
+                                  </span>
+                                )}
+                                <span
+                                  className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full ${
+                                    p.archived_at
+                                      ? 'bg-[#EFE7D8] text-[#7A695D]'
+                                      : p.in_stock
+                                        ? 'bg-[#E8F5F0] text-[#2F7A43]'
+                                        : 'bg-[#FCE9E7] text-[#A14D46]'
+                                  }`}
+                                >
+                                  {p.archived_at ? 'В архиве' : p.in_stock ? 'В наличии' : 'Нет в наличии'}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  className="min-h-[38px] px-3 rounded-full bg-[#FAF6F0] hover:bg-[#EFE7D8] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  onClick={() => setQuickStock(p)}
+                                >
+                                  <SlidersHorizontal className="w-3 h-3 text-[#7A695D]" />
+                                  <span>Остатки</span>
+                                </button>
+                                <button
+                                  onClick={() => openEdit(p)}
+                                  disabled={editLoadingId === p.id}
+                                  className="min-h-[38px] px-3 rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-[#4A3A0B] transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center"
+                                  title={hasProductDraft(adminId, p.id) ? 'Открыть черновик' : 'Редактировать'}
+                                  aria-label={hasProductDraft(adminId, p.id) ? 'Открыть черновик' : 'Редактировать'}
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={archivingId !== null || deleting}
+                                  onClick={() => void toggleArchive(p)}
+                                  className="min-h-[38px] px-3 rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  {p.archived_at ? <RotateCcw className="w-3 h-3" /> : <Archive className="w-3 h-3 text-[#7A695D]" />}
+                                  <span>{p.archived_at ? 'Восстановить' : 'Архивировать'}</span>
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setDeleteError('');
+                                    setPendingDeleteId(p.id);
+                                  }}
+                                  className="min-h-[38px] min-w-[38px] text-[#7A695D] hover:text-[#A14D46] hover:bg-[#FCE9E7] rounded-full transition-colors cursor-pointer inline-flex items-center justify-center"
+                                  title="Удалить"
+                                  aria-label="Удалить"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -487,7 +608,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
           role="presentation"
         >
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-[#4A3A0B]/35 backdrop-blur-sm"
             onClick={() => (deleting ? null : setPendingDeleteId(null))}
             role="presentation"
           />
@@ -495,14 +616,16 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-product-dialog-title"
-            className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl p-5 sm:p-6 border border-[#E8E0D5]"
+            className="relative w-full max-w-sm bg-white rounded-[24px] shadow-2xl p-6 border border-[#EBE3D6]"
           >
-            <h3 id="delete-product-dialog-title" className="text-sm font-bold text-[#33261D] mb-2">Удалить товар?</h3>
-            <p className="text-xs text-[#7A695D] leading-relaxed mb-4">
+            <h3 id="delete-product-dialog-title" className="font-serif text-lg font-normal text-[#4A3A0B] mb-2">
+              Удалить товар?
+            </h3>
+            <p className="text-xs text-[#7A695D] leading-relaxed mb-5">
               Товар «{pendingDeleteId}» и все его варианты (цвета/размеры) будут удалены безвозвратно.
             </p>
             {deleteError && (
-              <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600">
+              <div className="mb-4 flex items-start gap-2 p-3 rounded-2xl bg-[#FCE9E7] border border-[#E8D1CD] text-[#A14D46]">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <p className="text-[11px] font-medium leading-relaxed">{deleteError}</p>
               </div>
@@ -512,7 +635,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                 type="button"
                 onClick={() => setPendingDeleteId(null)}
                 disabled={deleting}
-                className="min-h-[44px] px-4 py-2 border border-[#E8E0D5] text-xs font-bold text-[#7A695D] rounded-xl hover:bg-[#FAF6F0] transition-colors disabled:opacity-50 cursor-pointer"
+                className="min-h-[42px] px-4 py-2 border border-[#E6DDD0] text-xs font-semibold text-[#7A695D] rounded-full hover:bg-[#FAF6F0] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 Отмена
               </button>
@@ -520,7 +643,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                 type="button"
                 onClick={confirmDelete}
                 disabled={deleting}
-                className="min-h-[44px] px-4 py-2 bg-red-500 text-white text-xs font-bold rounded-xl hover:bg-red-600 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer"
+                className="min-h-[42px] px-5 py-2 bg-[#A14D46] text-white text-xs font-semibold rounded-full hover:bg-[#8B3E38] active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer"
               >
                 {deleting ? 'Удаляем...' : 'Удалить'}
               </button>

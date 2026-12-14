@@ -14,6 +14,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     headless: true,
+    browserName: process.env.PLAYWRIGHT_WEBKIT === '1' ? 'webkit' : 'chromium',
+    hasTouch: process.env.PLAYWRIGHT_WEBKIT === '1',
     locale: 'ru-RU',
     serviceWorkers: 'block',
     trace: 'retain-on-failure',

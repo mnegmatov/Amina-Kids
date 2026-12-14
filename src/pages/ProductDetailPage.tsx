@@ -1,11 +1,13 @@
+import { imagesForColor, variantChoices } from '../lib/catalogOptions';
 import React, { useEffect, useState, useRef } from 'react';
 import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
+import { ProductRating } from '../components/ProductRating';
 import { CATEGORIES_INFO } from '../data/products';
 import { isCatalogIllustration } from '../data/catalogImages';
-import { Star, Heart, ShoppingBag, MapPin, Truck, Check, ChevronRight, MessageSquare, AlertCircle, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
+import { Star, Heart, ShoppingBag, MapPin, Truck, Check, ChevronRight, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
 import { formatPrice } from '../utils/format';
-import { fetchApprovedReviews, submitReview } from '../lib/reviews';
+import { fetchApprovedReviews } from '../lib/reviews';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface ProductDetailPageProps {
@@ -37,7 +39,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0] || { name: 'Основной', hex: '#E2A69B' });
-  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0] || 'Единый');
+  const [selectedSize, setSelectedSize] = useState<string>(product.colors[0] ? variantChoices(product, product.colors[0]).find(({ stock }) => stock > 0)?.size ?? '' : '');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<'desc' | 'composition' | 'shipping' | 'reviews'>('desc');
   const [added, setAdded] = useState(false);
@@ -46,7 +48,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   useEffect(() => {
     setActiveImageIndex(0);
     if (product.colors.length > 0) setSelectedColor(product.colors[0]);
-    if (product.sizes.length > 0) setSelectedSize(product.sizes[0]);
+    if (product.sizes.length > 0) setSelectedSize(product.colors[0] ? variantChoices(product, product.colors[0]).find(({ stock }) => stock > 0)?.size ?? '' : '');
     setQuantity(1);
   }, [product.id]);
 
@@ -76,6 +78,22 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const touchEndX = useRef<number | null>(null);
   const touchEndY = useRef<number | null>(null);
 
+  const choices = product && selectedColor ? variantChoices(product, selectedColor) : [];
+  const availableStock = choices.find(({ size }) => size === selectedSize)?.stock ?? 0;
+  const gallery = product && selectedColor ? imagesForColor(product, selectedColor) : [];
+  const activeImage = gallery[activeImageIndex] ?? gallery[0];
+
+  const chooseColor = (color: ProductColor) => {
+    if (!product || color.name === selectedColor?.name) return;
+    setSelectedColor(color);
+    setActiveImageIndex(0);
+    setQuantity(1);
+    setAdded(false);
+    if (!variantChoices(product, color).some(({ size, stock }) => size === selectedSize && stock > 0)) {
+      setSelectedSize('');
+    }
+  };
+
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
@@ -103,7 +121,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
     // If the movement was predominantly horizontal, change image
     if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > minSwipeDistance) {
-      if (diffX > 0 && activeImageIndex < product.images.length - 1) {
+      if (diffX > 0 && activeImageIndex < gallery.length - 1) {
         setActiveImageIndex((prev) => prev + 1);
       } else if (diffX < 0 && activeImageIndex > 0) {
         setActiveImageIndex((prev) => prev - 1);
@@ -114,13 +132,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   // Reviews are loaded from Supabase (approved only — see lib/reviews.ts)
   const [reviewsList, setReviewsList] = useState<ProductReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
-
-  const [newReviewAuthor, setNewReviewAuthor] = useState('');
-  const [newReviewComment, setNewReviewComment] = useState('');
-  const [newReviewRating, setNewReviewRating] = useState(5);
-  const [reviewSubmitting, setReviewSubmitting] = useState(false);
-  const [reviewSuccess, setReviewSuccess] = useState(false);
-  const [reviewError, setReviewError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -143,42 +154,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   }, [product.id]);
 
   const handleAddToCart = () => {
+    if (!availableStock || quantity > availableStock) return;
     onAddToCart(product, selectedColor, selectedSize, quantity);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };
 
-  const handleAddReview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (reviewSubmitting) return;
+  const similarProducts = allProducts.filter((p) => p.category === product.category && p.id !== product.id).slice(0, 4);
 
-    const author = newReviewAuthor.trim();
-    const comment = newReviewComment.trim();
-    if (!author || !comment) return;
-
-    setReviewError('');
-    setReviewSubmitting(true);
-    try {
-      await submitReview(product.id, author, newReviewRating, comment);
-      setNewReviewAuthor('');
-      setNewReviewComment('');
-      setNewReviewRating(5);
-      setReviewSuccess(true);
-      setTimeout(() => setReviewSuccess(false), 4000);
-    } catch (err) {
-      console.error('Failed to submit review:', err);
-      setReviewError('Не удалось отправить отзыв. Попробуйте ещё раз.');
-    } finally {
-      setReviewSubmitting(false);
-    }
-  };
-
-  const similarProducts = allProducts
-    .filter((p) => p.category === product.category && p.id !== product.id)
-    .slice(0, 4);
-  const averageReviewRating = reviewsList.length > 0
-    ? (reviewsList.reduce((total, review) => total + review.rating, 0) / reviewsList.length).toFixed(1)
-    : null;
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-8 sm:space-y-12 pb-28 sm:pb-20 lg:pb-10">
@@ -220,14 +203,16 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
           >
+            {activeImage ? (
             <img
-              src={product.images[activeImageIndex]}
+              src={activeImage}
               alt={product.name}
-              className={`w-full h-full transition-opacity duration-300 ${isCatalogIllustration(product.images[activeImageIndex]) ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
+              className={`w-full h-full transition-opacity duration-300 ${isCatalogIllustration(activeImage ?? '') ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
               loading="eager"
             />
+            ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[#7A695D]">Фото этого цвета пока нет</p>}
 
-            {isCatalogIllustration(product.images[activeImageIndex]) && (
+            {isCatalogIllustration(activeImage ?? '') && (
               <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1 text-xs text-[#615145]">
                 Иллюстрация товара
               </span>
@@ -261,7 +246,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </button>
 
             {/* Mobile Swipe Left / Right Navigation Arrows */}
-            {product.images.length > 1 && (
+            {gallery.length > 1 && (
               <>
                 {activeImageIndex > 0 && (
                   <button
@@ -272,7 +257,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     <ChevronLeft className="w-5 h-5" />
                   </button>
                 )}
-                {activeImageIndex < product.images.length - 1 && (
+                {activeImageIndex < gallery.length - 1 && (
                   <button
                     onClick={() => setActiveImageIndex((prev) => prev + 1)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-white/85 text-[#4A3A0B] flex items-center justify-center shadow-md hover:bg-white active:scale-90 transition-all cursor-pointer z-10"
@@ -285,16 +270,16 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             )}
 
             {/* Mobile Image Counter Badge */}
-            {product.images.length > 1 && (
+            {gallery.length > 1 && (
               <div className="absolute bottom-3 right-3 bg-black/60 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1 rounded-full pointer-events-none z-10">
-                {activeImageIndex + 1} / {product.images.length}
+                {activeImageIndex + 1} / {gallery.length}
               </div>
             )}
 
             {/* Mobile Dots Indicator */}
-            {product.images.length > 1 && (
+            {gallery.length > 1 && (
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-10 sm:hidden">
-                {product.images.map((_, idx) => (
+                {gallery.map((_, idx) => (
                   <button
                     key={idx}
                     onClick={() => setActiveImageIndex(idx)}
@@ -309,9 +294,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
 
           {/* Thumbnails Strip */}
-          {product.images.length > 1 && (
+          {gallery.length > 1 && (
             <div className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none">
-              {product.images.map((img, idx) => (
+              {gallery.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setActiveImageIndex(idx)}
@@ -336,13 +321,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <span className="font-bold text-[#E2A69B] uppercase tracking-wider text-[11px]">
                 {product.subcategory}
               </span>
-              {!reviewsLoading && averageReviewRating && (
-                <div className="flex items-center gap-1 font-semibold text-[#4A3A0B]">
-                  <Star className="w-4 h-4 fill-[#E2A69B] text-[#E2A69B]" />
-                  <span>{averageReviewRating}</span>
-                  <span className="text-[#7A695D] font-normal">({reviewsList.length} отзывов)</span>
-                </div>
-              )}
+              <ProductRating rating={product.rating} count={product.reviewsCount} />
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B] leading-tight">
@@ -380,8 +359,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 return (
                   <button
                     key={c.name}
-                    onClick={() => setSelectedColor(c)}
-                    className={`min-h-[44px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                    onClick={() => chooseColor(c)}
+                    className={`min-h-[44px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-40 ${
                       isSelected
                         ? 'border-[#4A3A0B] bg-white text-[#4A3A0B] shadow-sm ring-1 ring-[#4A3A0B]'
                         : 'border-[#E8E0D5] bg-[#FAF6F0] text-[#7A695D] hover:border-[#E2A69B]'
@@ -405,19 +384,21 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <span>Размер</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              {product.sizes.map((s) => {
+              {choices.map(({ size: s, stock, age }) => {
                 const isSelected = selectedSize === s;
                 return (
                   <button
                     key={s}
-                    onClick={() => setSelectedSize(s)}
-                    className={`min-w-[48px] min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    disabled={stock === 0}
+                    aria-pressed={selectedSize === s}
+                    onClick={() => { setSelectedSize(s); setQuantity(1); }}
+                    className={`min-w-[48px] min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 ${
                       isSelected
                         ? 'bg-[#4A3A0B] text-white shadow-sm'
                         : 'bg-[#FAF6F0] text-[#4A3A0B] border border-[#E8E0D5] hover:border-[#E2A69B]'
                     }`}
                   >
-                    {s}
+                    {s}{age && <span className="ml-1 font-normal">· {age}</span>}{stock === 0 && <span className="sr-only"> Нет в наличии</span>}
                   </button>
                 );
               })}
@@ -450,7 +431,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </AnimatePresence>
               </div>
               <button
-                onClick={() => setQuantity(Math.min(100, quantity + 1))}
+                disabled={quantity >= availableStock || quantity >= 100}
+                onClick={() => setQuantity(Math.min(100, availableStock, quantity + 1))}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[#7A695D] hover:text-[#4A3A0B] active:bg-[#F0EBE1] cursor-pointer transition-colors"
                 aria-label="Увеличить количество"
               >
@@ -463,6 +445,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <div ref={mainCtaRef} className="space-y-3 pt-4 border-t border-[#E8E0D5]">
             <div className="flex gap-3">
               <button
+                disabled={!availableStock || quantity > availableStock}
                 onClick={handleAddToCart}
                 className={`flex-1 min-h-[48px] py-3.5 px-6 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer ${
                   added
@@ -498,6 +481,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </div>
 
             <button
+              disabled={!availableStock || quantity > availableStock}
               onClick={() => onOpenQuickBuy(product, selectedColor, selectedSize, quantity)}
               className="w-full min-h-[46px] py-3 bg-[#4A3A0B] text-white text-xs font-bold rounded-2xl hover:bg-[#2C2008] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
             >
@@ -505,6 +489,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <span>Быстрая покупка в 1 клик</span>
             </button>
           </div>
+
+          {(product.catalogDetails?.country || product.catalogDetails?.packageContents) && (
+            <dl className="space-y-2 rounded-2xl bg-[#FAF6F0] p-4 text-sm">
+              {product.catalogDetails.country && <div><dt className="font-bold">Страна производства</dt><dd>{product.catalogDetails.country}</dd></div>}
+              {product.catalogDetails.packageContents && <div><dt className="font-bold">Комплектация</dt><dd className="whitespace-pre-line">{product.catalogDetails.packageContents}</dd></div>}
+            </dl>
+          )}
 
           {/* Guarantee info */}
           <div className="grid grid-cols-2 gap-3 p-3.5 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] text-xs text-[#4A3A0B]">
@@ -598,7 +589,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   reviewsList.map((rev) => (
                     <div key={rev.id} className="p-4 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-[#4A3A0B]">{rev.author}</span>
+                        <span className="font-bold text-[#4A3A0B]">{rev.author}
+                          {rev.verified && <span className="ml-2 text-xs font-medium text-emerald-800">Проверенная покупка</span>}
+                        </span>
                         <span className="text-[10px] text-[#7A695D]">{rev.date}</span>
                       </div>
                       <div className="flex items-center gap-1 text-[#E2A69B]">
@@ -606,84 +599,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                           <Star key={i} className="w-3.5 h-3.5 fill-current" />
                         ))}
                       </div>
-                      <p className="text-xs text-[#4A3A0B]">{rev.comment}</p>
+                      {rev.comment && <p className="text-xs text-[#4A3A0B]">{rev.comment}</p>}
                     </div>
                   ))
                 )}
               </div>
 
-              {/* Add Review Form */}
-              <div className="p-5 sm:p-6 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] max-w-xl space-y-4">
-                <h4 className="text-sm font-bold text-[#4A3A0B] flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#E2A69B]" />
-                  Оставить отзыв
-                </h4>
-
-                {reviewSuccess ? (
-                  <div className="p-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl border border-emerald-200">
-                    Спасибо! Ваш отзыв отправлен на модерацию и появится здесь после проверки.
-                  </div>
-                ) : (
-                  <form onSubmit={handleAddReview} className="space-y-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#4A3A0B] mb-1">Ваше имя</label>
-                      <input
-                        type="text"
-                        required
-                        placeholder="Например: Мария"
-                        value={newReviewAuthor}
-                        onChange={(e) => setNewReviewAuthor(e.target.value)}
-                        disabled={reviewSubmitting}
-                        className="w-full p-3 min-h-[44px] bg-white border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B] disabled:opacity-60"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#4A3A0B] mb-1">Оценка</label>
-                      <select
-                        value={newReviewRating}
-                        onChange={(e) => setNewReviewRating(Number(e.target.value))}
-                        disabled={reviewSubmitting}
-                        className="w-full sm:w-auto p-2.5 min-h-[44px] bg-white border border-[#E8E0D5] rounded-xl text-base sm:text-xs font-semibold disabled:opacity-60 cursor-pointer"
-                      >
-                        <option value={5}>5 звезд - Отлично</option>
-                        <option value={4}>4 звезды - Хорошо</option>
-                        <option value={3}>3 звезды - Нормально</option>
-                        <option value={2}>2 звезды - Плохо</option>
-                        <option value={1}>1 звезда - Очень плохо</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#4A3A0B] mb-1">Ваш отзыв</label>
-                      <textarea
-                        required
-                        rows={3}
-                        placeholder="Расскажите о качестве, ткани и посадке на ребенка..."
-                        value={newReviewComment}
-                        onChange={(e) => setNewReviewComment(e.target.value)}
-                        disabled={reviewSubmitting}
-                        className="w-full p-3 bg-white border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B] disabled:opacity-60"
-                      />
-                    </div>
-
-                    {reviewError && (
-                      <div className="flex items-start gap-2 p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-600">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <p className="text-[11px] font-medium leading-relaxed">{reviewError}</p>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={reviewSubmitting}
-                      className="px-5 py-2.5 bg-[#4A3A0B] text-white text-xs font-bold rounded-xl hover:bg-[#2C2008] transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      {reviewSubmitting ? 'Отправляем...' : 'Отправить отзыв'}
-                    </button>
-                  </form>
-                )}
-              </div>
+              <p className="text-sm text-[#7A695D]">Оставить отзыв можно по персональной ссылке после получения заказа.</p>
             </div>
           )}
         </div>
@@ -722,7 +644,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div className="flex items-center justify-between gap-3 max-w-lg mx-auto">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
-                  src={product.images[0]}
+                  src={activeImage ?? "/logo-bear.png"}
                   alt=""
                   className="w-11 h-11 rounded-xl object-cover border border-[#E8E0D5] shrink-0"
                 />
@@ -738,7 +660,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={handleAddToCart}
+                  disabled={!availableStock || quantity > availableStock}
+                onClick={handleAddToCart}
                   className={`min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer ${
                     added
                       ? 'bg-emerald-600 text-white'

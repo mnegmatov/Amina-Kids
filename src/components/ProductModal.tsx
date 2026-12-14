@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { imagesForColor, variantChoices } from '../lib/catalogOptions';
+import React, { useState, useEffect, useRef } from 'react';
 import { Product, ProductColor } from '../types';
 import { X, Heart, ShoppingBag, ShieldCheck, Truck, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatPrice } from '../utils/format';
@@ -27,6 +28,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 }) => {
   useBodyScrollLock(!!product);
 
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<ProductColor | null>(null);
   const [selectedSize, setSelectedSize] = useState<string>('');
@@ -37,7 +39,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     if (product) {
       setActiveImageIndex(0);
       setSelectedColor(product.colors[0]);
-      setSelectedSize(product.sizes[0]);
+      setSelectedSize(product.colors[0] ? variantChoices(product, product.colors[0]).find(({ stock }) => stock > 0)?.size ?? '' : '');
       setQuantity(1);
       setAdded(false);
     }
@@ -55,8 +57,25 @@ export const ProductModal: React.FC<ProductModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [product, onClose]);
 
+  const choices = product && selectedColor ? variantChoices(product, selectedColor) : [];
+  const availableStock = choices.find(({ size }) => size === selectedSize)?.stock ?? 0;
+  const gallery = product && selectedColor ? imagesForColor(product, selectedColor) : [];
+  const activeImage = gallery[activeImageIndex] ?? gallery[0];
+
+  const chooseColor = (color: ProductColor) => {
+    if (!product || color.name === selectedColor?.name) return;
+    setSelectedColor(color);
+    setActiveImageIndex(0);
+    setQuantity(1);
+    setAdded(false);
+    if (!variantChoices(product, color).some(({ size, stock }) => size === selectedSize && stock > 0)) {
+      setSelectedSize('');
+    }
+  };
+
   const handleAddToCart = () => {
     if (!product || !selectedColor) return;
+    if (!availableStock || quantity > availableStock) return;
     onAddToCart(product, selectedColor, selectedSize, quantity);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
@@ -64,12 +83,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
   const nextImage = () => {
     if (!product) return;
-    setActiveImageIndex((prev) => (prev + 1) % product.images.length);
+    setActiveImageIndex((prev) => (prev + 1) % gallery.length);
   };
 
   const prevImage = () => {
     if (!product) return;
-    setActiveImageIndex((prev) => (prev - 1 + product.images.length) % product.images.length);
+    setActiveImageIndex((prev) => (prev - 1 + gallery.length) % gallery.length);
   };
 
   return (
@@ -114,20 +133,38 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
         {/* Gallery Section */}
         <div className="w-full md:w-1/2 bg-[#F7F1E5] relative flex flex-col justify-between p-3.5 sm:p-4 shrink-0">
-          <div className="relative w-full h-[240px] sm:h-[300px] md:h-[400px] rounded-2xl overflow-hidden bg-white shadow-inner">
+          <div data-no-pull-refresh
+            onTouchStart={(event) => {
+              const touch = event.touches[0];
+              touchStart.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+            }}
+            onTouchCancel={() => { touchStart.current = null; }}
+            onTouchEnd={(event) => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              const end = event.changedTouches[0];
+              if (!start || !end || gallery.length < 2) return;
+              const x = end.clientX - start.x;
+              if (Math.abs(x) > 45 && Math.abs(x) > Math.abs(end.clientY - start.y)) {
+                if (x < 0) nextImage(); else prevImage();
+              }
+            }}
+            className="relative w-full h-[240px] sm:h-[300px] md:h-[400px] rounded-2xl overflow-hidden bg-white shadow-inner">
+            {activeImage ? (
             <img
-              src={product.images[activeImageIndex]}
+              src={activeImage}
               alt={product.name}
-              className={`w-full h-full object-center ${isCatalogIllustration(product.images[activeImageIndex]) ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
+              className={`w-full h-full object-center ${isCatalogIllustration(activeImage ?? '') ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
             />
+            ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[#7A695D]">Фото этого цвета пока нет</p>}
 
-            {isCatalogIllustration(product.images[activeImageIndex]) && (
+            {isCatalogIllustration(activeImage ?? '') && (
               <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1 text-xs text-[#615145]">
                 Иллюстрация товара
               </span>
             )}
 
-            {product.images.length > 1 && (
+            {gallery.length > 1 && (
               <>
                 <button
                   onClick={prevImage}
@@ -146,6 +183,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </>
             )}
 
+            {gallery.length > 1 && <span className="absolute bottom-3 right-3 rounded-full bg-white px-2 py-1 text-xs">
+              {activeImageIndex + 1} / {gallery.length}
+            </span>}
             {/* Badges */}
             <div className="absolute top-3 left-3 flex flex-col gap-1">
               {product.isHit && (
@@ -162,9 +202,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           </div>
 
           {/* Thumbnails */}
-          {product.images.length > 1 && (
+          {gallery.length > 1 && (
             <div className="flex items-center gap-2 mt-3 overflow-x-auto pb-1">
-              {product.images.map((img, idx) => (
+              {gallery.map((img, idx) => (
                 <button
                   key={idx}
                   onClick={() => setActiveImageIndex(idx)}
@@ -217,7 +257,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   <button
                     key={c.name}
                     type="button"
-                    onClick={() => setSelectedColor(c)}
+                    onClick={() => chooseColor(c)}
                     className={`flex items-center gap-2 px-3 py-1.5 min-h-[38px] rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
                       selectedColor.name === c.name
                         ? 'border-[#4A3A0B] bg-white text-[#4A3A0B] shadow-xs ring-1 ring-[#4A3A0B]'
@@ -237,18 +277,20 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 <span className="font-semibold text-[#33261D]">Размер</span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {product.sizes.map((s) => (
+                {choices.map(({ size: s, stock, age }) => (
                   <button
                     key={s}
                     type="button"
-                    onClick={() => setSelectedSize(s)}
-                    className={`min-w-[44px] min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    disabled={stock === 0}
+                    aria-pressed={selectedSize === s}
+                    onClick={() => { setSelectedSize(s); setQuantity(1); }}
+                    className={`min-w-[44px] min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 ${
                       selectedSize === s
                         ? 'bg-[#4A3A0B] text-white shadow-xs'
                         : 'bg-[#FAF6F0] text-[#33261D] border border-[#E8E0D5] hover:border-[#E2A69B]'
                     }`}
                   >
-                    {s}
+                    {s}{age && <span className="ml-1 font-normal">· {age}</span>}{stock === 0 && <span className="sr-only"> Нет в наличии</span>}
                   </button>
                 ))}
               </div>
@@ -267,7 +309,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 </button>
                 <span className="px-3 text-xs font-bold text-[#33261D] min-w-[28px] text-center">{quantity}</span>
                 <button
-                  onClick={() => setQuantity(Math.min(100, quantity + 1))}
+                  disabled={quantity >= availableStock || quantity >= 100}
+                onClick={() => setQuantity(Math.min(100, availableStock, quantity + 1))}
                   aria-label="Увеличить количество"
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[#7A695D] hover:text-[#33261D] active:scale-90 transition-transform cursor-pointer"
                 >
@@ -290,6 +333,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <div className="space-y-2.5 pt-2 pb-2 sm:pb-0 border-t border-[#E8E0D5]">
             <div className="flex gap-2.5">
               <button
+                disabled={!availableStock || quantity > availableStock}
                 onClick={handleAddToCart}
                 className={`flex-1 min-h-[46px] py-3 px-4 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer ${
                   added
@@ -325,6 +369,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
 
             <button
+              disabled={!availableStock || quantity > availableStock}
               onClick={() => onOpenQuickBuy(product, selectedColor, selectedSize, quantity)}
               className="w-full min-h-[46px] py-2.5 px-4 bg-[#4A3A0B] text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-[#2C2008] active:scale-[0.97] transition-all cursor-pointer shadow-sm"
             >

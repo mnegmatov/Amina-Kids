@@ -12,13 +12,14 @@ const isAdminRoute = window.location.pathname.startsWith('/admin');
 // they're actually visiting: a shopper's browser never has to download the
 // admin dashboard/products/orders code, and vice versa. Behavior is
 // unchanged — this only affects which JS is fetched, not what renders.
+const ReviewInvitePage = lazy(() => import('./pages/ReviewInvitePage.tsx'));
 const App = lazy(() => import('./App.tsx'));
 const AdminApp = lazy(() => import('./admin/AdminApp.tsx'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Suspense fallback={null}>
-      {isAdminRoute ? <AdminApp /> : <App />}
+      {isAdminRoute ? <AdminApp /> : window.location.pathname === '/review' ? <ReviewInvitePage /> : <App />}
     </Suspense>
   </StrictMode>,
 );

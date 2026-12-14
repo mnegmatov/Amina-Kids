@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import type { ProductCollection } from '../lib/collections';
+import { LEGACY_AGES, ageBandsOverlap, productAgeBands } from '../lib/catalogOptions';
+import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Product, ProductCategory, ProductColor } from '../types';
 import { CATEGORIES_INFO } from '../data/products';
 import { ProductCard } from '../components/ProductCard';
 import { ShopTheLook } from '../components/ShopTheLook';
-import { ArrowRight, ShieldCheck, Heart, Truck, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowRight, ShieldCheck, Heart, Truck, RefreshCw } from 'lucide-react';
 
 interface HomePageProps {
   products: Product[];
+  collections: ProductCollection[];
   onNavigateToCatalog: (category?: ProductCategory) => void;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
@@ -45,8 +48,29 @@ const BRAND_STANDARDS = [
   },
 ];
 
+function CollectionCarousel({ title, children }: React.PropsWithChildren<{ title: string }>) {
+  const track = useRef<HTMLDivElement>(null);
+  const scroll = (direction: number) => track.current?.scrollBy({
+    left: direction * track.current.clientWidth * 0.75,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+  return (
+    <section aria-label={title} className="mx-auto mt-10 max-w-[960px] px-4 sm:px-6">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className="font-serif text-2xl">{title}</h2>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => scroll(-1)} aria-label="Предыдущие товары" className="min-h-11 min-w-11 rounded-full border border-[#E6DDD0] bg-white"><ChevronLeft className="mx-auto size-5" /></button>
+          <button type="button" onClick={() => scroll(1)} aria-label="Следующие товары" className="min-h-11 min-w-11 rounded-full border border-[#E6DDD0] bg-white"><ChevronRight className="mx-auto size-5" /></button>
+        </div>
+      </div>
+      <div ref={track} data-no-pull-refresh className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2">{children}</div>
+    </section>
+  );
+}
+
 export const HomePage: React.FC<HomePageProps> = ({
   products,
+  collections,
   onNavigateToCatalog,
   onOpenQuickView,
   onAddToCart,
@@ -56,7 +80,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [selectedAge, setSelectedAge] = useState<'0-2' | '2-5' | '6-10'>('2-5');
 
-  const ageFiltered = products.filter((p) => p.ageGroup === selectedAge).slice(0, 4);
+  const ageFiltered = products.filter((p) => productAgeBands(p).some((band) => LEGACY_AGES[selectedAge]?.some((age) => ageBandsOverlap(age, band)))).slice(0, 4);
   const displayProducts = ageFiltered.length > 0 ? ageFiltered : products.slice(0, 4);
 
   return (
@@ -146,6 +170,22 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
       </section>
+
+      {collections.filter((collection) => collection.home_visible).map((collection) => {
+        const byId = new Map<string, Product>(products.map((product) => [product.id, product]));
+        const items = [...new Set<string>(collection.home_product_ids ?? [])].flatMap((id) => {
+          const product = byId.get(id);
+          return product ? [product] : [];
+        });
+        return items.length > 0 && (
+          <CollectionCarousel key={collection.id} title={collection.home_title || collection.name}>
+            {items.map((product) => <div key={product.id} className="w-[45%] shrink-0 snap-start sm:w-[30%] lg:w-[23%]">
+              <ProductCard product={product} onOpenQuickView={onOpenQuickView} onAddToCart={onAddToCart}
+                onToggleWishlist={onToggleWishlist} isWishlisted={wishlistIds.includes(product.id)} onSelectProduct={onSelectProduct} />
+            </div>)}
+          </CollectionCarousel>
+        );
+      })}
 
       {/* 3. Editorial Categories */}
       <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-14 sm:mt-20">

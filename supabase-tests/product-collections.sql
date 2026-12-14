@@ -15,12 +15,12 @@ values ('c0000000-0000-4000-8000-000000000010','Летняя коллекция'
   'https://test.supabase.co/storage/v1/object/public/product-images/collections/cover.jpg');
 do $$
 declare
-  v_product jsonb := '{"name":"Collection-only","category_id":"girls","price":100,"images":[],"show_on_home":false,"show_in_catalog":false,"collection_id":"c0000000-0000-4000-8000-000000000010"}';
+  v_product jsonb := '{"name":"Collection-only","catalog_details":{"country":"Таджикистан","ageBands":["2-3y","3-5y"]},"category_id":"girls","price":100,"images":[],"show_on_home":false,"show_in_catalog":false,"collection_id":"c0000000-0000-4000-8000-000000000010"}';
   v_variants jsonb := '[{"color_name":"QA","color_hex":"#123456","size":"98","stock_quantity":5}]';
 begin
   perform public.save_admin_product_placement('qa-placement',v_product,v_variants,'[]',true);
   if not exists(select 1 from public.products where id='qa-placement' and not show_on_home and not show_in_catalog
-    and collection_id='c0000000-0000-4000-8000-000000000010') then
+    and catalog_details->>'country'='Таджикистан' and collection_id='c0000000-0000-4000-8000-000000000010') then
     raise exception 'Collection-only placement did not persist';
   end if;
   begin

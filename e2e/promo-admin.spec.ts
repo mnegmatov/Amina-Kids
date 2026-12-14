@@ -213,16 +213,130 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
   await page.route('http://127.0.0.1:4173/rest/v1/rpc/save_admin_product_placement', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
       p_id: 'qa-product', p_create: false,
-      p_product: { show_on_home: false, show_in_catalog: false, collection_id: collectionId },
+      p_variants: [{ color_name: 'Пудровый', size: '98', stock_quantity: 5 }, { color_name: 'Жёлтый', size: '98', stock_quantity: 0 }],
+      p_product: {
+        show_on_home: false, show_in_catalog: false, collection_id: collectionId,
+        catalog_details: {
+          country: 'Таджикистан', packageContents: 'Платье и пояс',
+          ageBands: expect.arrayContaining(['12-14y']),
+          sizeAges: [{ size: '98', age: '2-3y' }],
+          galleries: [{ color: 'Пудровый', images: ['/logo-bear.png'] }],
+        },
+      },
     });
     return route.fulfill({ json: null });
   });
   await page.getByRole('button', { name: 'Редактировать', exact: true }).click();
+  await page.getByLabel('Страна производства').fill('Таджикистан');
+  await page.getByLabel('Комплектация').fill('Платье и пояс');
+  await page.getByRole('button', { name: 'Цвета и остатки' }).click();
+  await page.getByLabel('Скопировать размеры из').selectOption('Пудровый');
+  await page.getByLabel('Название цвета', { exact: true }).fill('Жёлтый');
+  await page.getByRole('button', { name: 'Добавить цвет' }).click();
+  await page.getByRole('button', { name: /Пудровый ·/ }).click();
+  await page.getByLabel('Рекомендуемый возраст').selectOption('2-3y');
+  await page.getByRole('button', { name: 'Добавить фото', exact: true }).click();
+  await page.getByPlaceholder('Ссылка на фото').fill('/logo-bear.png');
+  await page.getByRole('button', { name: 'Витрина', exact: true }).click();
   await page.getByRole('checkbox', { name: 'На главной' }).uncheck();
   await page.getByRole('checkbox', { name: 'В общем каталоге' }).uncheck();
   await page.getByLabel('Коллекция', { exact: true }).selectOption(collectionId);
+  await page.getByRole('checkbox', { name: '12–14 лет' }).check();
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
   await expect(page.getByText('Изменения сохранены.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Остатки', exact: true }).click();
+  await page.route('http://127.0.0.1:4173/rest/v1/rpc/set_admin_variant_stock', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      p_product_id: 'qa-product', p_variant_id: 1, p_expected: 5, p_stock: 8,
+    });
+    return route.fulfill({ json: null });
+  });
+  await page.getByRole('spinbutton', { name: 'Пудровый · 98' }).fill('8');
+  await page.getByRole('button', { name: 'Сохранить остаток' }).click();
+  await expect(page.getByText('Остаток сохранён.')).toBeVisible();
+  await page.getByRole('button', { name: 'Закрыть остатки' }).click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jO/QAAAAASUVORK5CYII=', 'base64');
+  await page.route('http://127.0.0.1:4173/storage/v1/object/product-images/**',
+    (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route('http://127.0.0.1:4173/storage/v1/object/public/product-images/**',
+    (route) => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+  await page.getByRole('button', { name: 'Добавить товар' }).click();
+  await page.getByLabel('Название товара').fill('Черновик платья');
+  await page.getByLabel('Цена, сомони', { exact: true }).fill('120');
+  await page.getByRole('button', { name: 'Цвета и остатки' }).click();
+  await page.getByLabel('Название цвета', { exact: true }).fill('Красный');
+  await page.getByRole('button', { name: 'Добавить цвет' }).click();
+  await page.getByLabel('Размер', { exact: true }).fill('104');
+  await page.getByLabel('Остаток', { exact: true }).fill('3');
+  await page.getByLabel('Загрузить несколько фото: Красный').setInputFiles([
+    { name: 'dress.png', mimeType: 'image/png', buffer: png },
+    { name: 'dress-back.png', mimeType: 'image/png', buffer: png },
+  ]);
+  const imageField = page.getByPlaceholder('Ссылка на фото');
+  await expect(imageField).toHaveCount(2);
+  const photoUrl = await imageField.first().inputValue();
+  await page.getByLabel('Скопировать размеры из').selectOption('Красный');
+  await page.getByLabel('Название цвета', { exact: true }).fill('Синий');
+  await page.getByRole('button', { name: 'Добавить цвет' }).click();
+  await expect(page.getByLabel('Размер', { exact: true })).toHaveValue('104');
+  await expect(page.getByLabel('Остаток', { exact: true })).toHaveValue('0');
+  await page.getByLabel('Загрузить несколько фото: Синий').setInputFiles([
+    { name: 'blue.png', mimeType: 'image/png', buffer: png },
+    { name: 'blue-back.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await expect(imageField).toHaveCount(2);
+  const blueUrl = await imageField.nth(1).inputValue();
+  await page.getByRole('button', { name: 'Сделать обложкой' }).click();
+  await expect(imageField.first()).toHaveValue(blueUrl);
+  await page.getByRole('button', { name: 'Закрыть редактор' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Продолжить черновик' }).click();
+  await expect(page.getByLabel('Название товара')).toHaveValue('Черновик платья');
+  await expect(page.getByLabel('Цена, сомони', { exact: true })).toHaveValue('120');
+  await page.getByRole('button', { name: 'Цвета и остатки' }).click();
+  await expect(page.getByLabel('Размер', { exact: true })).toHaveValue('104');
+  await expect(page.getByLabel('Остаток', { exact: true })).toHaveValue('3');
+  await expect(imageField.first()).toHaveValue(photoUrl);
+  await page.getByRole('button', { name: /Синий ·/ }).click();
+  await expect(imageField.first()).toHaveValue(blueUrl);
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByRole('button', { name: 'Сбросить черновик' }).click();
+  await page.getByRole('button', { name: 'Основное' }).click();
+  await expect(page.getByLabel('Название товара')).toHaveValue('');
+
+  const orderId = 'c0000000-0000-4000-8000-000000000001';
+  const reviewToken = 'c0000000-0000-4000-8000-000000000010';
+  let orderStatus = 'pending';
+  const nextStatus: Record<string, string> = { pending: 'confirmed', confirmed: 'packing', packing: 'shipped', shipped: 'delivered' };
+  await page.route('http://127.0.0.1:4173/rest/v1/orders?**', (route) => {
+    const request = route.request();
+    if (request.method() === 'PATCH') {
+      expect(new URL(request.url()).searchParams.get('status')).toBe(`eq.${orderStatus}`);
+      expect(request.postDataJSON()).toEqual({ status: nextStatus[orderStatus] });
+      orderStatus = nextStatus[orderStatus];
+      return route.fulfill({ json: { id: orderId } });
+    }
+    return route.fulfill({ json: [{ id: orderId, full_name: 'Тестовый покупатель', total_amount: 120,
+      status: orderStatus, delivery_method: 'courier', created_at: '2026-12-14T00:00:00Z' }] });
+  });
+  await page.route('http://127.0.0.1:4173/rest/v1/order_items?**', (route) => route.fulfill({ json: [] }));
+  await page.goto('/admin/orders');
+  await page.getByText('Тестовый покупатель', { exact: true }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Подтвердить заказ' }).click();
+  await expect(page.getByRole('button', { name: 'Создать ссылку для отзыва' })).toHaveCount(0);
+  for (const action of ['Начать сборку', 'Отметить отправленным', 'Отметить полученным']) {
+    await page.getByRole('button', { name: action }).click();
+  }
+  await page.route('http://127.0.0.1:4173/rest/v1/rpc/issue_review_invite', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ p_order_id: orderId });
+    return route.fulfill({ json: reviewToken });
+  });
+  await page.getByRole('button', { name: 'Создать ссылку для отзыва' }).click();
+  await expect(page.getByLabel('Ссылка для отзыва')).toHaveValue(`http://127.0.0.1:4173/review#${reviewToken}`);
+
   expect(consoleErrors).toEqual([]);
 });
 
@@ -289,4 +403,160 @@ test('storefront separates home, catalog and collection placements', async ({ pa
   await expect(card('Только каталог')).toHaveCount(0);
   await page.getByRole('button', { name: 'Весь каталог' }).click();
   await expect(card('Только каталог')).toBeVisible();
+});
+
+test('color galleries, SKU stock and multi-age filtering work together on the storefront', async ({ page }) => {
+  await blockExternalRequests(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  let catalogReads = 0;
+  const product = {
+    id: 'qa-dress', name: 'Платье с вариантами', category_id: 'girls', subcategory: 'Платья', price: 100,
+    in_stock: true, images: ['/catalog/main.jpg'], age_group: '2-5',
+    catalog_details: {
+      country: 'Таджикистан', packageContents: 'Платье и пояс',
+      ageBands: ['3-5y'], sizeAges: [{ size: '98', age: '2-3y' }],
+      defaultColor: 'Красный', galleries: [
+        { color: 'Жёлтый', images: ['/catalog/yellow.jpg'] },
+        { color: 'Красный', images: ['/catalog/red.jpg', '/catalog/red-back.jpg'] },
+      ],
+    },
+  };
+  await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/products')) {
+      catalogReads++;
+      return route.fulfill({ json: [product] });
+    }
+    return route.fulfill({ json: path.endsWith('/product_variants') ? [
+      { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffcc00', size: '98', stock_quantity: 0 },
+      { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffcc00', size: '104', stock_quantity: 1 },
+      { product_id: product.id, color_name: 'Красный', color_hex: '#cc0000', size: '98', stock_quantity: 2 },
+    ] : [] });
+  });
+  await page.goto('/?page=product&product=qa-dress');
+  const mainPhoto = page.getByRole('img', { name: product.name, exact: true }).first();
+  await expect(mainPhoto).toHaveAttribute('src', '/catalog/red.jpg');
+  await page.getByRole('button', { name: 'Следующее фото' }).click();
+  await expect(mainPhoto).toHaveAttribute('src', '/catalog/red-back.jpg');
+  await page.getByRole('button', { name: 'Жёлтый', exact: true }).click();
+  await expect(mainPhoto).toHaveAttribute('src', '/catalog/yellow.jpg');
+  await expect(page.getByRole('button', { name: /98.*2–3 года/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Добавить в корзину' }).first()).toBeDisabled();
+  await page.getByRole('button', { name: '104', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Добавить в корзину' }).first()).toBeEnabled();
+  await expect(page.getByText('Платье и пояс')).toBeVisible();
+  await expect(page.getByText('Таджикистан', { exact: true }).first()).toBeVisible();
+
+  await page.goto('/?page=catalog');
+  await page.getByRole('button', { name: 'Фильтры', exact: false }).first().click();
+  for (const name of ['12–14 лет', '2–3 года']) {
+    const age = page.getByRole('button', { name, exact: true });
+    await age.scrollIntoViewIfNeeded();
+    if (process.env.PLAYWRIGHT_WEBKIT === '1') await age.tap();
+    else await age.click();
+    await expect(age).toHaveAttribute('aria-pressed', 'true');
+  }
+  await expect(page.getByRole('button', { name: '12–14 лет', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /Показать/ }).last().click();
+  await expect(page.getByRole('button', { name: /Товар: Платье с вариантами/ })).toBeVisible();
+
+  const before = catalogReads;
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const start = new Event('touchstart');
+    Object.defineProperty(start, 'touches', { value: [{ clientX: 100, clientY: 70 }] });
+    const end = new Event('touchend');
+    Object.defineProperty(end, 'changedTouches', { value: [{ clientX: 100, clientY: 180 }] });
+    window.dispatchEvent(start);
+    window.dispatchEvent(end);
+  });
+  await expect.poll(() => catalogReads).toBeGreaterThan(before);
+});
+
+test('a guest submits a review from a purchase invitation', async ({ page }) => {
+  await blockExternalRequests(page);
+  const token = 'c0000000-0000-4000-8000-000000000010';
+  await page.route('http://127.0.0.1:4173/rest/v1/rpc/**', (route) => {
+    const request = route.request();
+    expect(request.postDataJSON().p_token).toBe(token);
+    if (request.url().endsWith('get_review_invite_products')) {
+      return route.fulfill({ json: [{ product_id: 'qa-dress', product_name: 'Платье из заказа' }] });
+    }
+    expect(request.url()).toContain('submit_purchase_review');
+    expect(request.postDataJSON()).toMatchObject({ p_product_id: 'qa-dress', p_author: 'Малика', p_rating: 4, p_comment: '' });
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/review#' + token);
+  await expect(page.getByLabel('Товар')).toHaveValue('qa-dress');
+  await page.getByLabel('Имя для публикации').fill('Малика');
+  const fourStars = page.getByRole('radio', { name: '4 из 5' });
+  await fourStars.focus();
+  await fourStars.press('Space');
+  await expect(fourStars).toBeChecked();
+  await expect(page.getByLabel('Отзыв (необязательно)')).toBeEmpty();
+  await page.getByRole('button', { name: 'Отправить отзыв' }).click();
+  await expect(page.getByText('Спасибо! Отзыв отправлен на модерацию.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Отправить отзыв' })).toHaveCount(0);
+});
+
+test('catalog sorts by the server rating and shows matching rating in product details', async ({ page }) => {
+  await blockExternalRequests(page);
+  const items = [
+    { id: 'qa-good', name: 'Платье с оценкой четыре', rating: 4, reviews_count: 7 },
+    { id: 'qa-best', name: 'Платье с оценкой пять', rating: 5, reviews_count: 2 },
+    { id: 'qa-no-rating', name: 'Платье без оценок', rating: 0, reviews_count: 0 },
+  ].map((item) => ({ ...item, category_id: 'girls', subcategory: 'Платья', price: 100, in_stock: true, images: ['/catalog/main.jpg'] }));
+  await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: path.endsWith('/products') ? items : [] });
+  });
+  await page.goto('/?page=catalog');
+  await page.locator('select').filter({ has: page.getByRole('option', { name: 'По рейтингу' }) }).selectOption('rating');
+  await expect(page.getByRole('button', { name: /^Товар:/ }).first()).toHaveAccessibleName(/Платье с оценкой пять/);
+  const productCard = page.getByRole('button', { name: /Товар: Платье с оценкой пять/ });
+  await expect(productCard.getByText('Рейтинг 5,0 из 5. Количество оценок: 2.')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /Товар: Платье без оценок/ }).getByText(/Рейтинг/)).toHaveCount(0);
+  await productCard.click();
+  await expect(page.getByRole('heading', { name: 'Платье с оценкой пять', level: 1 })).toBeVisible();
+  await expect(page.getByText('Рейтинг 5,0 из 5. Количество оценок: 2.')).toHaveCount(1);
+});
+
+test('catalog color choice never shows a different gallery and filters match a single SKU', async ({ page }) => {
+  await blockExternalRequests(page);
+  const product = {
+    id: 'qa-photo', name: 'Модель с галереями', category_id: 'girls', subcategory: 'Платья', price: 100,
+    in_stock: true, age_group: '2-5', images: ['/catalog/general.jpg'],
+    catalog_details: {
+      defaultColor: 'Синий',
+      galleries: [
+        { color: 'Синий', images: ['/catalog/blue.jpg', '/catalog/blue-back.jpg'] },
+        { color: 'Жёлтый', images: ['/catalog/yellow.jpg', '/catalog/yellow-back.jpg'] },
+      ],
+      sizeAges: [{ size: '98', age: '2-3y' }, { size: '104', age: '4-5y' }],
+    },
+  };
+  await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: path.endsWith('/products') ? [product] : path.endsWith('/product_variants') ? [
+      { product_id: product.id, color_name: 'Синий', color_hex: '#0000ff', size: '98', stock_quantity: 2 },
+      { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffff00', size: '104', stock_quantity: 3 },
+      { product_id: product.id, color_name: 'Белый', color_hex: '#ffffff', size: '104', stock_quantity: 1 },
+    ] : path.endsWith('/product_collections') ? [{
+      id: 'qa-slider', name: 'Подборка', home_title: 'Наша карусель', home_visible: true, home_product_ids: [product.id],
+    }] : [] });
+  });
+  await page.goto('/?page=catalog');
+  const card = page.getByRole('button', { name: /Товар: Модель с галереями/ });
+  const image = card.getByRole('img', { name: product.name });
+  await expect(image).toHaveAttribute('src', '/catalog/blue.jpg');
+  await card.getByRole('button', { name: 'Выбрать цвет: Жёлтый', exact: true }).click();
+  await expect(image).toHaveAttribute('src', '/catalog/yellow.jpg');
+  await card.getByRole('button', { name: 'Выбрать цвет: Белый', exact: true }).click();
+  await expect(image).toHaveAttribute('src', '/editorial/photo-pending.png');
+  if (page.viewportSize()!.width < 1024) await page.getByRole('button', { name: 'Фильтры', exact: false }).first().click();
+  await page.getByRole('checkbox', { name: '98', exact: true }).filter({ visible: true }).check();
+  await page.getByRole('button', { name: 'Жёлтый', exact: true }).filter({ visible: true }).click();
+  await expect(card).toHaveCount(0);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Наша карусель' }).getByRole('button', { name: /Товар: Модель с галереями/ })).toBeVisible();
 });
