@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { navigate } from './navigation';
 import { formatOrderAmount } from '../utils/format';
+import { describeAdminError } from '../lib/adminErrors';
 import { AdminStockSummary, fetchAdminStockSummary } from './products/adminProducts';
 import { AdminDashboardOrder, AdminOrderStats, DailyRevenuePoint, fetchAdminOrderStats } from './adminAnalytics';
 import { DELIVERY_LABELS, ORDER_STATUS_LABELS, OrderStatus, updateAdminOrderStatus } from './orders/adminOrders';
@@ -98,27 +99,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
   const [orderStats, setOrderStats] = useState<AdminOrderStats | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [queueError, setQueueError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError('');
+    const failures: string[] = [];
+    const report = (message: string) => {
+      if (cancelled) return;
+      failures.push(message);
+      setLoadError(failures.join(' '));
+    };
     fetchAdminStockSummary()
       .then((summary) => {
         if (!cancelled) setStock(summary);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) setStock(null);
+        report(describeAdminError(error, 'Не удалось загрузить сводку по складу.'));
       });
     fetchAdminOrderStats()
       .then((stats) => {
         if (!cancelled) setOrderStats(stats);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) setOrderStats(null);
+        report(describeAdminError(error, 'Не удалось загрузить статистику заказов.'));
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const handleQuickConfirm = async (order: AdminDashboardOrder) => {
     if (confirmingId || order.status !== 'pending') return;
@@ -168,6 +180,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
         </button>
       }
     >
+      {loadError && (
+        <div role="alert" className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-[#E8D1CD] bg-[#FCE9E7] px-4 py-3 text-[#A14D46]">
+          <p className="text-xs font-medium leading-relaxed">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((key) => key + 1)}
+            className="shrink-0 text-[11px] font-bold underline cursor-pointer"
+          >
+            Повторить
+          </button>
+        </div>
+      )}
+
       {/* Top KPI Strip */}
       {(orderStats || stock) && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">

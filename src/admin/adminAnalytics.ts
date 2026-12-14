@@ -186,5 +186,6 @@ export async function fetchAdminSalesHistory(filters: SalesFilters, page: number
     p_color: filters.color.trim(), p_size: filters.size.trim(), p_page: page,
   });
   if (error) throw error;
+  if (!data) throw new Error('Сервер не вернул данные истории продаж. Повторите запрос.');
   return data as SalesHistory;
 }

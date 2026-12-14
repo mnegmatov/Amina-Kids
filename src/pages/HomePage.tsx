@@ -14,6 +14,7 @@ interface HomePageProps {
   allProducts?: Product[];
   collections: ProductCollection[];
   looks?: ShopLook[];
+  allowOfflineLooks?: boolean;
   onNavigateToCatalog: (category?: ProductCategory) => void;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
@@ -76,6 +77,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   allProducts,
   collections,
   looks,
+  allowOfflineLooks = false,
   onNavigateToCatalog,
   onOpenQuickView,
   onAddToCart,
@@ -94,7 +96,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       <ShopTheLook
         products={allProducts ?? products}
         looks={looks}
-        fallbackProducts={products}
+        allowOfflineFallback={allowOfflineLooks}
         onAddToCart={onAddToCart}
         onSelectProduct={onSelectProduct}
       />

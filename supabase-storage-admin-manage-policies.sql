@@ -12,8 +12,24 @@
 -- missing admin-only UPDATE/DELETE policies. It does not change who can
 -- upload (still admin-only) or who can read (still public).
 --
+-- Also adds an admin SELECT policy: the Storage API needs SELECT access on
+-- storage.objects to resolve an object before update/delete. Without it,
+-- remove() returns HTTP 200 with an empty array and leaves the file behind.
+--
 -- Safe to run anytime; does not touch the existing INSERT policy.
 -- ============================================================================
+
+drop policy if exists "Admins can view product images" on storage.objects;
+create policy "Admins can view product images"
+on storage.objects
+for select
+to authenticated
+using (
+  bucket_id = 'product-images'
+  and exists (
+    select 1 from public.admin_users au where au.user_id = auth.uid()
+  )
+);
 
 drop policy if exists "Admins can update product images" on storage.objects;
 create policy "Admins can update product images"

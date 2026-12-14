@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   ArrowLeft,
@@ -30,6 +30,7 @@ import {
 import { fetchProductCollections, type ProductCollection } from '../../lib/collections';
 import { AdminCollections } from './AdminCollections';
 import { AdminProductForm, hasProductDraft } from './AdminProductForm';
+import { collectProductPhotoUrls, deleteUnusedProductImages } from './productImages';
 import { QuickStock } from './QuickStock';
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -59,6 +60,8 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
+  const archivingRef = useRef(false);
+  const deletingRef = useRef(false);
   const [deleteError, setDeleteError] = useState('');
   const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -119,6 +122,8 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   };
 
   const toggleArchive = async (product: AdminProductListItem) => {
+    if (archivingRef.current || deletingRef.current) return;
+    archivingRef.current = true;
     setArchivingId(product.id);
     setError('');
     try {
@@ -128,23 +133,42 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось изменить статус товара.');
     } finally {
+      archivingRef.current = false;
       setArchivingId(null);
     }
   };
 
+  const deleteTarget = pendingDeleteId ? products.find((product) => product.id === pendingDeleteId) ?? null : null;
+
   const confirmDelete = async () => {
-    if (!pendingDeleteId) return;
+    if (!pendingDeleteId || deletingRef.current || archivingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     setDeleteError('');
     try {
-      await deleteAdminProduct(pendingDeleteId);
+      const photoUrls = collectProductPhotoUrls(deleteTarget);
+      const result = await deleteAdminProduct(pendingDeleteId);
       setPendingDeleteId(null);
-      setSuccessMessage('Товар удалён.');
-      loadProducts();
+      if (result.deleted) {
+        setSuccessMessage('Товар удалён безвозвратно.');
+        await deleteUnusedProductImages(photoUrls);
+      } else if (result.archived) {
+        setSuccessMessage(
+          result.reason === 'active_orders'
+            ? `Товар участвует в незавершённых заказах (${result.activeOrders || result.orderCount}), поэтому не удалён, а перенесён в архив. Остатки и состав заказов сохранены.`
+            : result.reason === 'order_history'
+              ? `У товара есть история продаж (заказов: ${result.orderCount}), поэтому он не удалён, а перенесён в архив. История заказов сохранена.`
+              : 'Товар связан с заказами или историей продаж, поэтому не удалён, а безопасно перенесён в архив.',
+        );
+      } else {
+        setDeleteError('Сервер не подтвердил удаление товара. Обновите список и повторите действие.');
+      }
+      await loadProducts();
     } catch (err) {
       console.error('Failed to delete product:', err);
       setDeleteError(err instanceof AdminProductsError ? err.message : 'Не удалось удалить товар.');
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -622,7 +646,8 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
               Удалить товар?
             </h3>
             <p className="text-xs text-[#7A695D] leading-relaxed mb-5">
-              Товар «{pendingDeleteId}» и все его варианты (цвета/размеры) будут удалены безвозвратно.
+              Товар «{deleteTarget?.name ?? pendingDeleteId}» и все его варианты (цвета/размеры) будут удалены безвозвратно.
+              Если у товара есть заказы или история продаж, он не удалится, а автоматически перейдёт в архив — заказы и остатки сохранятся.
             </p>
             {deleteError && (
               <div className="mb-4 flex items-start gap-2 p-3 rounded-2xl bg-[#FCE9E7] border border-[#E8D1CD] text-[#A14D46]">

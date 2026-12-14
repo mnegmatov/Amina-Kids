@@ -16,6 +16,7 @@ interface LookCanvasEditorProps {
   onSelectPin: (key: string) => void;
   onAddPin: (xPercent: number, yPercent: number) => void;
   onMovePin: (key: string, xPercent: number, yPercent: number) => void;
+  onImageDimensions?: (width: number, height: number) => void;
 }
 
 export const LookCanvasEditor: React.FC<LookCanvasEditorProps> = ({
@@ -26,6 +27,7 @@ export const LookCanvasEditor: React.FC<LookCanvasEditorProps> = ({
   onSelectPin,
   onAddPin,
   onMovePin,
+  onImageDimensions,
 }) => {
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -34,6 +36,7 @@ export const LookCanvasEditor: React.FC<LookCanvasEditorProps> = ({
     startY: number;
     moved: boolean;
   } | null>(null);
+  const suppressClickRef = useRef(false);
 
   const clientToPercent = (clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -45,6 +48,10 @@ export const LookCanvasEditor: React.FC<LookCanvasEditorProps> = ({
   };
 
   const handleCanvasClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     if ((event.target as HTMLElement).closest('[data-editor-pin]')) return;
     const coords = clientToPercent(event.clientX, event.clientY);
     if (!coords) return;
@@ -83,6 +90,12 @@ export const LookCanvasEditor: React.FC<LookCanvasEditorProps> = ({
           src={imageUrl}
           alt="Холст редактора образа"
           draggable={false}
+          onLoad={(event) => {
+            const img = event.currentTarget;
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              onImageDimensions?.(img.naturalWidth, img.naturalHeight);
+            }
+          }}
           className="w-full h-auto block select-none pointer-events-none"
         />
 
@@ -123,10 +136,27 @@ export const LookCanvasEditor: React.FC<LookCanvasEditorProps> = ({
                   if (coords) onMovePin(pin.key, coords.x, coords.y);
                 }
               }}
-              onLostPointerCapture={() => { dragRef.current = null; }}
+              onPointerUp={(event) => {
+                event.stopPropagation();
+                try {
+                  if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                    event.currentTarget.releasePointerCapture(event.pointerId);
+                  }
+                } catch {
+                  // Ignore release errors on synthetic events.
+                }
+                const drag = dragRef.current;
+                dragRef.current = null;
+                if (drag?.moved) {
+                  suppressClickRef.current = true;
+                } else {
+                  onSelectPin(pin.key);
+                }
+              }}
               onClick={(event) => {
                 event.stopPropagation();
-                onSelectPin(pin.key);
+                if (!suppressClickRef.current) onSelectPin(pin.key);
+                suppressClickRef.current = false;
               }}
               className="absolute -translate-x-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center touch-none cursor-grab active:cursor-grabbing z-20 focus-visible:outline-none"
             >

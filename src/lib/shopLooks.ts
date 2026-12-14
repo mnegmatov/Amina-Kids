@@ -1,3 +1,4 @@
+import { describeAdminError } from './adminErrors';
 import { supabase } from './supabase';
 
 export interface ShopLookPin {
@@ -126,6 +127,24 @@ export async function fetchAdminShopLooks(): Promise<ShopLook[]> {
   return fetchLooksInternal(false);
 }
 
+function looksError(error: unknown, fallback: string): Error {
+  return new Error(
+    describeAdminError(error, fallback, {
+      missingTableMessage:
+        'Таблицы образов не найдены в базе. Администратору нужно применить SQL-миграцию supabase-shop-looks.sql.',
+      missingFunctionMessage:
+        'Функция сохранения образов не создана в базе. Администратору нужно применить SQL-миграцию supabase-shop-looks.sql.',
+      foreignKeyMessage:
+        'Один из товаров, привязанных к точке, удалён из каталога. Удалите эту точку или выберите другой товар и сохраните образ снова.',
+      checkMessage:
+        'Данные образа не прошли серверную проверку. Проверьте название, подпись, размеры и координаты точек (0–100%).',
+      permissionMessage:
+        'Недостаточно прав для изменения образов. Проверьте, что аккаунт добавлен в admin_users и применены RLS-политики образов.',
+      invalidInputMessage: 'Проверьте название образа, фотографию и привязанные товары.',
+    }),
+  );
+}
+
 export async function saveAdminShopLook(input: ShopLookInput): Promise<string> {
   const { data, error } = await supabase.rpc('save_admin_shop_look', {
     p_id: input.id || null,
@@ -149,31 +168,36 @@ export async function saveAdminShopLook(input: ShopLookInput): Promise<string> {
       sort_order: index + 1,
     })),
   });
-  if (error) throw error;
+  if (error) throw looksError(error, 'Не удалось сохранить образ.');
+  if (!data) throw new Error('Сервер не вернул идентификатор образа. Обновите список и проверьте сохранение.');
   return String(data);
 }
 
 export async function setActiveShopLook(id: string): Promise<void> {
   const { error } = await supabase.rpc('set_active_shop_look', { p_id: id });
-  if (error) throw error;
+  if (error) throw looksError(error, 'Не удалось выбрать активный образ.');
 }
 
 export async function toggleShopLookPublished(id: string, isPublished: boolean): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('shop_looks')
-    .update({
-      is_published: isPublished,
-      ...(isPublished ? {} : { is_active: false }),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', id);
-  if (error) throw error;
+    .update({ is_published: isPublished, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+  if (error) throw looksError(error, 'Не удалось изменить статус публикации.');
+  if (!data) {
+    throw new Error('Образ не найден. Возможно, его уже удалили. Обновите список и повторите.');
+  }
 }
 
 export async function deleteAdminShopLook(id: string): Promise<{ deleted: boolean; removed_image_url: string | null }> {
   const { data, error } = await supabase.rpc('delete_admin_shop_look', { p_id: id });
-  if (error) throw error;
-  const res = (data ?? {}) as { deleted?: boolean; removed_image_url?: string | null };
+  if (error) throw looksError(error, 'Не удалось удалить образ.');
+  if (!data || typeof data !== 'object') {
+    throw new Error('Сервер не подтвердил удаление образа. Обновите список и повторите.');
+  }
+  const res = data as { deleted?: boolean; removed_image_url?: string | null };
   return {
     deleted: Boolean(res.deleted),
     removed_image_url: res.removed_image_url ?? null,

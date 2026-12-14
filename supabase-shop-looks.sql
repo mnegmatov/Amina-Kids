@@ -26,6 +26,32 @@ create table if not exists public.shop_looks (
   check (not is_published or image_url is not null)
 );
 
+-- Idempotent upgrade for environments that applied an earlier version of this
+-- migration: add the same checks that fresh installs get from CREATE TABLE.
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.shop_looks'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%is_active%'
+      and pg_get_constraintdef(oid) ilike '%is_published%'
+  ) then
+    alter table public.shop_looks
+      add constraint shop_looks_active_requires_published check (not is_active or is_published);
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.shop_looks'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%is_published%'
+      and pg_get_constraintdef(oid) ilike '%image_url%'
+  ) then
+    alter table public.shop_looks
+      add constraint shop_looks_published_requires_image check (not is_published or image_url is not null);
+  end if;
+end $$;
+
 create unique index if not exists shop_looks_single_active_idx
   on public.shop_looks ((true))
   where is_active;

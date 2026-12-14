@@ -543,6 +543,7 @@ export default function App() {
             products={products.filter((product) => product.showOnHome !== false)}
             allProducts={products}
             looks={shopLooks}
+            allowOfflineLooks={!isSupabaseConfigured}
             onNavigateToCatalog={(category) =>
               handleNavigate('catalog', category)
             }

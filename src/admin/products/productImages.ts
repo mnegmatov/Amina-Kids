@@ -76,6 +76,54 @@ export async function deleteUnusedProductImage(publicUrl: string | null | undefi
   return !removeError;
 }
 
+/** Collects every photo URL stored on an admin product (common + color galleries). */
+export function collectProductPhotoUrls(product: {
+  images?: unknown;
+  catalog_details?: { galleries?: { images?: unknown }[] } | null;
+} | null | undefined): string[] {
+  if (!product) return [];
+  const urls: string[] = [];
+  if (Array.isArray(product.images)) {
+    for (const url of product.images) {
+      if (typeof url === 'string' && url.trim()) urls.push(url.trim());
+    }
+  }
+  const galleries = product.catalog_details?.galleries ?? [];
+  for (const gallery of galleries) {
+    if (!Array.isArray(gallery?.images)) continue;
+    for (const url of gallery.images) {
+      if (typeof url === 'string' && url.trim()) urls.push(url.trim());
+    }
+  }
+  return [...new Set(urls)];
+}
+
+/**
+ * Deletes a list of public image URLs only when the database confirms no
+ * product, color gallery, collection cover, or shop look still references
+ * them. Never throws: cleanup failures must not hide a successful save.
+ */
+export async function deleteUnusedProductImages(urls: Array<string | null | undefined>): Promise<void> {
+  const unique = [...new Set(urls.map((url) => (url ?? '').trim()).filter(Boolean))];
+  for (const url of unique) {
+    try {
+      await deleteUnusedProductImage(url);
+    } catch {
+      /* best-effort cleanup */
+    }
+  }
+}
+
+/**
+ * Force-removes a newly uploaded temporary object when its parent DB write fails
+ * before any row ever referenced that URL.
+ */
+export async function removeOrphanUploadedImage(publicUrl: string | null | undefined): Promise<void> {
+  const path = extractProductImagePath(publicUrl);
+  if (!path) return;
+  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+}
+
 export async function readImageDimensions(file: File): Promise<{ width: number; height: number } | null> {
   const url = URL.createObjectURL(file);
   try {

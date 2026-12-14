@@ -1,3 +1,4 @@
+import { describeAdminError } from '../../lib/adminErrors';
 import { supabase } from '../../lib/supabase';
 import { formatPromoDateInput, normalizePromoExpiresAt } from '../../lib/promoCodes';
 
@@ -37,16 +38,17 @@ export class AdminPromoCodesError extends Error {
 
 function toFriendlyMessage(error: unknown, fallback: string): string {
   const code = (error as { code?: string } | null)?.code;
-  if (code === 'PGRST204' || code === '42703' || code === 'PGRST202') {
-    return 'Промокоды недоступны: обновление базы магазина ещё не применено. Сообщите администратору магазина.';
-  }
-  if (code === 'PGRST116') return 'Промокод недоступен. Вернитесь к списку и обновите его.';
-  if (code === '23505') return 'Такой промокод уже существует.';
-  if (code === '23514' || code === '22003') return 'Проверьте скидку, минимальную сумму, телефон и лимит использований.';
-  if (code === '42501' || code === '401') {
-    return 'Недостаточно прав. Проверьте, что ваш аккаунт добавлен в admin_users.';
-  }
-  return fallback;
+  if (code === 'PGRST116') return 'Промокод недоступен или уже удалён. Вернитесь к списку и обновите его.';
+  return describeAdminError(error, fallback, {
+    missingColumnMessage:
+      'Промокоды недоступны: схема базы ещё не обновлена (нет полей fixed_amount, minimum_subtotal или assigned_phone). Примените миграцию supabase-store-upgrades.sql.',
+    missingFunctionMessage:
+      'Промокоды недоступны: функция проверки промокода ещё не создана. Примените миграцию supabase-store-upgrades.sql.',
+    uniqueMessage: 'Такой промокод уже существует.',
+    checkMessage: 'Проверьте скидку, минимальную сумму, телефон и лимит использований — сервер отклонил значения.',
+    permissionMessage: 'Недостаточно прав. Проверьте, что ваш аккаунт добавлен в admin_users.',
+    invalidInputMessage: 'Проверьте скидку, минимальную сумму, телефон и лимит использований.',
+  });
 }
 
 function promoValues(input: AdminPromoCodeInput) {

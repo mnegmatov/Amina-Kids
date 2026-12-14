@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { describeAdminError } from '../../lib/adminErrors';
 import { supabase } from '../../lib/supabase';
 
 interface ProductChange {
@@ -50,8 +51,15 @@ export function AdminProductHistory({ productId }: { productId: string }) {
           .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
         if (error) throw error;
         if (active) setRows((data ?? []) as ProductChange[]);
-      } catch {
-        if (active) setError('Не удалось получить историю изменений.');
+      } catch (err) {
+        if (active) {
+          setError(
+            describeAdminError(err, 'Не удалось получить историю изменений.', {
+              missingTableMessage:
+                'Таблица истории изменений не найдена. Администратору нужно применить SQL-миграцию supabase-admin-history.sql.',
+            }),
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }

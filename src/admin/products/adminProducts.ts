@@ -1,4 +1,5 @@
 import type { CatalogDetails } from '../../lib/catalogOptions';
+import { describeAdminError } from '../../lib/adminErrors';
 import { supabase } from '../../lib/supabase';
 
 /**
@@ -156,15 +157,17 @@ function normalizeProductRow(row: RawProductRow): AdminProductRow {
   };
 }
 
-/** Turns a raw/unknown Supabase error into a short, friendly Russian message. */
+/** Turns a raw/unknown Supabase error into a concrete Russian admin message. */
 function toFriendlyMessage(error: unknown, fallback: string): string {
-  const code = (error as { code?: string } | null)?.code;
-  if (code === '23505') return 'Товар с таким ID уже существует. Выберите другой ID.';
-  if (code === '23503') return 'Товар связан с другими записями. Архивируйте его, чтобы снять с продажи.';
-  if (code === '42501' || code === '401') {
-    return 'Недостаточно прав. Убедитесь, что ваш аккаунт добавлен в admin_users и в Supabase выполнены нужные RLS-политики.';
-  }
-  return fallback;
+  return describeAdminError(error, fallback, {
+    uniqueMessage: 'Товар с таким ID уже существует. Выберите другой ID.',
+    foreignKeyMessage: 'Товар связан с другими записями. Архивируйте его, чтобы снять с продажи без потери истории.',
+    permissionMessage:
+      'Недостаточно прав. Убедитесь, что ваш аккаунт добавлен в admin_users и в Supabase выполнены нужные RLS-политики.',
+    missingFunctionMessage:
+      'Функция работы с товаром не создана в базе. Администратору нужно применить SQL-миграции supabase-admin-catalog-atomic.sql и supabase-admin-delete-hardening.sql.',
+    invalidInputMessage: 'Проверьте данные товара: часть значений не прошла серверную проверку.',
+  });
 }
 
 export class AdminProductsError extends Error {
@@ -280,9 +283,37 @@ export async function updateAdminProduct(
   }
 }
 
-export async function deleteAdminProduct(id: string): Promise<void> {
-  const { error } = await supabase.rpc('delete_admin_product', { p_id: id });
-  if (error) throw new AdminProductsError(toFriendlyMessage(error, 'Не удалось удалить товар.'), error);
+export interface DeleteAdminProductResult {
+  deleted: boolean;
+  archived: boolean;
+  reason: 'deleted' | 'order_history' | 'active_orders' | 'dependencies' | string;
+  orderCount: number;
+  activeOrders: number;
+}
+
+export async function deleteAdminProduct(id: string): Promise<DeleteAdminProductResult> {
+  const { data, error } = await supabase.rpc('delete_admin_product', { p_id: id });
+  if (error) {
+    throw new AdminProductsError(
+      toFriendlyMessage(error, 'Не удалось удалить товар.'),
+      error,
+    );
+  }
+  // Older database versions return void/null: parking as deleted keeps the
+  // client compatible with a rollout where the SQL migration is not applied yet.
+  if (!data || typeof data !== 'object') {
+    return { deleted: true, archived: false, reason: 'deleted', orderCount: 0, activeOrders: 0 };
+  }
+  const result = data as Record<string, unknown>;
+  const deleted = Boolean(result.deleted);
+  const archived = Boolean(result.archived);
+  return {
+    deleted: deleted && !archived,
+    archived,
+    reason: String(result.reason ?? (deleted ? 'deleted' : archived ? 'dependencies' : 'not_deleted')),
+    orderCount: Number(result.order_count ?? 0),
+    activeOrders: Number(result.active_orders ?? 0),
+  };
 }
 
 export async function setAdminProductArchived(id: string, archived: boolean): Promise<void> {

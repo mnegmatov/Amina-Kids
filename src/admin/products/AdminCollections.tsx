@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FolderHeart, ImageOff, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import {
   deleteProductCollection,
@@ -9,7 +9,7 @@ import {
   PRODUCT_PHOTO_ACCEPT,
   deleteUnusedProductImage,
   prepareProductPhoto,
-  readImageDimensions,
+  removeOrphanUploadedImage,
   uploadProductImage,
 } from './productImages';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
@@ -38,6 +38,8 @@ export function AdminCollections({
   const [fileVersion, setFileVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const savingRef = useRef(false);
+  const deletingRef = useRef(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -87,7 +89,8 @@ export function AdminCollections({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || deleting || !name.trim()) return;
+    if (savingRef.current || deletingRef.current || !name.trim()) return;
+    savingRef.current = true;
     setSaving(true);
     setMessage('');
     setErrorMessage('');
@@ -99,7 +102,6 @@ export function AdminCollections({
       let nextCover: string | null = removeCover ? null : previousCoverUrl;
       if (file) {
         const prepared = await prepareProductPhoto(file);
-        if (!await readImageDimensions(prepared)) throw new Error('Не удалось прочитать обложку.');
         uploadedCoverUrl = await uploadProductImage(prepared, 'collections');
         nextCover = uploadedCoverUrl;
       }
@@ -136,25 +138,37 @@ export function AdminCollections({
       setMessage('Коллекция сохранена.');
     } catch (error) {
       if (uploadedCoverUrl) {
-        await deleteUnusedProductImage(uploadedCoverUrl).catch(() => {});
+        await removeOrphanUploadedImage(uploadedCoverUrl).catch(() => {});
       }
       setErrorMessage(error instanceof Error ? error.message : 'Не удалось сохранить коллекцию.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   async function handleDeleteCollection() {
-    if (!current || deleting || saving) return;
+    if (!current || deletingRef.current || savingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     setMessage('');
     setErrorMessage('');
     try {
       const result = await deleteProductCollection(current.id);
+      setConfirmDeleteOpen(false);
+      if (!result.deleted) {
+        selectCollection('');
+        await onSaved();
+        setMessage(
+          result.reason === 'not_found'
+            ? 'Коллекция уже была удалена в другой вкладке. Список обновлён.'
+            : 'Коллекция не найдена в базе. Список обновлён, повторите попытку при необходимости.',
+        );
+        return;
+      }
       if (result.removed_cover_url) {
         await deleteUnusedProductImage(result.removed_cover_url);
       }
-      setConfirmDeleteOpen(false);
       selectCollection('');
       await onSaved();
       setMessage(
@@ -166,6 +180,7 @@ export function AdminCollections({
       setErrorMessage(error instanceof Error ? error.message : 'Не удалось удалить коллекцию.');
       setConfirmDeleteOpen(false);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   }

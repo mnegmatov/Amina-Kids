@@ -1,5 +1,5 @@
 import { AdminSalesHistory } from './AdminSalesHistory';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   ChevronRight,
@@ -87,6 +87,9 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
   const [filter, setFilter] = useState<'all' | OrderStatus>('all');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
+  const [pendingCancel, setPendingCancel] = useState(false);
+  const orderRequestRef = useRef(0);
+  const statusSavingRef = useRef(false);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -110,26 +113,41 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
     if (!selectedOrder) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedOrder(null);
+        if (pendingCancel) {
+          if (!statusSaving) setPendingCancel(false);
+        } else {
+          setSelectedOrder(null);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedOrder]);
+  }, [selectedOrder, pendingCancel, statusSaving]);
 
   const openOrder = async (order: AdminOrder) => {
+    const requestId = ++orderRequestRef.current;
     setSelectedOrder(order);
     setItems([]);
     setItemsError('');
     setStatusError('');
+    setPendingCancel(false);
     setItemsLoading(true);
     try {
-      setItems(await fetchAdminOrderItems(order.id));
+      const nextItems = await fetchAdminOrderItems(order.id);
+      if (requestId === orderRequestRef.current) setItems(nextItems);
     } catch (err) {
-      setItemsError(err instanceof Error ? err.message : 'Не удалось загрузить товары заказа');
+      if (requestId === orderRequestRef.current) {
+        setItemsError(err instanceof Error ? err.message : 'Не удалось загрузить товары заказа');
+      }
     } finally {
-      setItemsLoading(false);
+      if (requestId === orderRequestRef.current) setItemsLoading(false);
     }
+  };
+
+  const closeOrder = () => {
+    orderRequestRef.current += 1;
+    setSelectedOrder(null);
+    setPendingCancel(false);
   };
 
   const pendingCount = useMemo(() => orders.filter((order) => order.status === 'pending').length, [orders]);
@@ -172,8 +190,9 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
     [filteredOrders],
   );
 
-  const changeStatus = async (status: OrderStatus) => {
-    if (!selectedOrder || statusSaving || status === selectedOrder.status) return;
+  const performStatusChange = async (status: OrderStatus) => {
+    if (!selectedOrder || statusSavingRef.current || status === selectedOrder.status) return;
+    statusSavingRef.current = true;
     setStatusError('');
     setStatusSaving(true);
     try {
@@ -184,8 +203,25 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Не удалось изменить статус заказа');
     } finally {
+      statusSavingRef.current = false;
       setStatusSaving(false);
     }
+  };
+
+  const changeStatus = (status: OrderStatus) => {
+    if (!selectedOrder || statusSavingRef.current || status === selectedOrder.status) return;
+    if (status === 'cancelled') {
+      setStatusError('');
+      setPendingCancel(true);
+      return;
+    }
+    void performStatusChange(status);
+  };
+
+  const confirmCancelOrder = async () => {
+    if (statusSavingRef.current) return;
+    setPendingCancel(false);
+    await performStatusChange('cancelled');
   };
 
   const nextStatus: { status: OrderStatus; label: string } | undefined = (() => {
@@ -478,7 +514,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25 }}
               className="fixed inset-0 bg-[#4A3A0B]/35 backdrop-blur-xs"
-              onClick={() => setSelectedOrder(null)}
+              onClick={closeOrder}
             />
             <motion.aside
               role="dialog"
@@ -527,7 +563,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
                     <span>Печать</span>
                   </button>
                   <button
-                    onClick={() => setSelectedOrder(null)}
+                    onClick={closeOrder}
                     className="p-2 rounded-full hover:bg-[#FAF6F0] text-[#7A695D] cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors"
                     aria-label="Закрыть детали заказа"
                   >
@@ -682,7 +718,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
                     <button
                       type="button"
                       disabled={statusSaving}
-                      onClick={() => void changeStatus(nextStatus.status)}
+                      onClick={() => changeStatus(nextStatus.status)}
                       className="min-h-[46px] w-full rounded-full bg-[#4A3A0B] hover:bg-[#2C2008] px-4 text-xs font-semibold text-[#F7F1E5] disabled:opacity-50 transition-all cursor-pointer shadow-xs"
                     >
                       {nextStatus.label}
@@ -690,7 +726,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
                   )}
                   <select
                     value={selectedOrder.status}
-                    onChange={(event) => void changeStatus(event.target.value as OrderStatus)}
+                    onChange={(event) => changeStatus(event.target.value as OrderStatus)}
                     disabled={statusSaving}
                     className="w-full px-4 py-3 min-h-[46px] rounded-full border border-[#E6DDD0] bg-[#FAF6F0]/60 text-xs font-semibold text-[#4A3A0B] outline-none focus:border-[#E2A69B] disabled:opacity-50 cursor-pointer"
                   >
@@ -712,6 +748,53 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
           </div>
         )}
       </AnimatePresence>
+
+      {pendingCancel && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 pb-safe" role="presentation">
+          <div
+            className="absolute inset-0 bg-[#4A3A0B]/35 backdrop-blur-sm"
+            onClick={() => (statusSaving ? null : setPendingCancel(false))}
+            role="presentation"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-order-dialog-title"
+            className="relative w-full max-w-sm bg-white rounded-[24px] shadow-2xl p-6 border border-[#EBE3D6]"
+          >
+            <h3 id="cancel-order-dialog-title" className="font-serif text-lg font-normal text-[#4A3A0B] mb-2">
+              Отменить заказ {shortId(selectedOrder.id)}?
+            </h3>
+            <p className="text-xs text-[#7A695D] leading-relaxed mb-4">
+              Отмена вернёт остатки товаров на склад и освободит резерв, если он есть. Отменённый заказ нельзя вернуть в работу —
+              при необходимости покупатель оформит новый заказ.
+            </p>
+            {statusError && (
+              <p role="alert" className="mb-4 rounded-2xl bg-[#FCE9E7] px-3.5 py-2.5 text-xs font-semibold text-[#A14D46]">
+                {statusError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingCancel(false)}
+                disabled={statusSaving}
+                className="min-h-[42px] px-4 py-2 border border-[#E6DDD0] text-xs font-semibold text-[#7A695D] rounded-full hover:bg-[#FAF6F0] transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                Не отменять
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmCancelOrder()}
+                disabled={statusSaving}
+                className="min-h-[42px] px-5 py-2 bg-[#A14D46] text-white text-xs font-semibold rounded-full hover:bg-[#8B3E38] transition-all disabled:opacity-60 cursor-pointer"
+              >
+                {statusSaving ? 'Отменяем…' : 'Отменить заказ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminShell>
   );
 };

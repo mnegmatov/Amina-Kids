@@ -19,6 +19,7 @@ export interface ProductReview {
 }
 
 export interface Product {
+  archived?: boolean;
   catalogDetails?: CatalogDetails;
   variants?: { color: string; size: string; stock: number }[];
   showOnHome?: boolean;

@@ -106,6 +106,7 @@ export function mapSupabaseProductToProduct(
 
   return {
     id: row.id,
+    archived: row.archived_at != null,
     catalogDetails: row.catalog_details,
     variants: variants.map((v) => ({ color: v.color_name, size: v.size, stock: v.stock_quantity })),
     showOnHome: row.show_on_home ?? true,
@@ -140,7 +141,7 @@ export function mapSupabaseProductToProduct(
  * mapped to `Product[]`. Throws on any Supabase error so the caller can
  * decide how to fall back (see `App.tsx`).
  */
-export async function fetchProductsFromSupabase(): Promise<Product[]> {
+export async function fetchProductsFromSupabase(includeArchived = false): Promise<Product[]> {
   const [productsResult, variantsResult] = await Promise.all([
     supabase.from('products').select('*'),
     supabase.from('product_variants').select('*'),
@@ -152,5 +153,7 @@ export async function fetchProductsFromSupabase(): Promise<Product[]> {
   const variants = (variantsResult.data ?? []) as SupabaseVariantRow[];
   const products = (productsResult.data ?? []) as SupabaseProductRow[];
 
-  return products.filter((row) => row.archived_at == null).map((row) => mapSupabaseProductToProduct(row, variants));
+  return products
+    .filter((row) => includeArchived || row.archived_at == null)
+    .map((row) => mapSupabaseProductToProduct(row, variants));
 }

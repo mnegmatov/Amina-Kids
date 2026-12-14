@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { ArrowLeft, Plus, Pencil, Trash2, AlertCircle, CheckCircle2, Tag } from 'lucide-react';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
@@ -57,6 +57,9 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const deletingRef = useRef(false);
+  const togglingRef = useRef(false);
 
   const [form, setForm] = useState<AdminPromoCodeInput>(emptyForm());
   const [submitting, setSubmitting] = useState(false);
@@ -113,7 +116,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || deletingRef.current) return;
 
     const trimmedCode = form.code.trim();
     if (!trimmedCode || trimmedCode.length > 64) {
@@ -141,6 +144,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
     }
 
     setFormError('');
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       if (view.mode === 'edit') {
@@ -155,11 +159,14 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
       console.error('Failed to save promo code:', err);
       setFormError(err instanceof AdminPromoCodesError ? err.message : 'Не удалось сохранить промокод.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleToggleActive = async (promo: AdminPromoCode) => {
+    if (togglingRef.current || deletingRef.current || submittingRef.current) return;
+    togglingRef.current = true;
     setTogglingId(promo.id);
     try {
       await setAdminPromoCodeActive(promo.id, !promo.is_active);
@@ -168,12 +175,14 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
       console.error('Failed to toggle promo code:', err);
       setError(err instanceof AdminPromoCodesError ? err.message : 'Не удалось изменить статус промокода.');
     } finally {
+      togglingRef.current = false;
       setTogglingId(null);
     }
   };
 
   const confirmDelete = async () => {
-    if (!pendingDeleteId) return;
+    if (!pendingDeleteId || deletingRef.current || togglingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await deleteAdminPromoCode(pendingDeleteId);
@@ -185,6 +194,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
       setError(err instanceof AdminPromoCodesError ? err.message : 'Не удалось удалить промокод.');
       setPendingDeleteId(null);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -445,7 +455,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                       <div className="pt-2 border-t border-[#F0E9E1] flex items-center justify-between gap-2">
                         <button
                           onClick={() => handleToggleActive(p)}
-                          disabled={togglingId === p.id}
+                          disabled={togglingId !== null || deleting}
                           className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-[11px] font-bold uppercase transition-colors flex items-center justify-center cursor-pointer disabled:opacity-50 ${
                             p.is_active
                               ? 'bg-[#E8F5F0] text-[#2F7A43] hover:bg-[#DCF0E7] border border-[#CBE7DB]'
@@ -509,7 +519,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
                           <td className="px-4 py-3">
                             <button
                               onClick={() => handleToggleActive(p)}
-                              disabled={togglingId === p.id}
+                              disabled={togglingId !== null || deleting}
                               className={`text-[10px] font-bold uppercase px-2.5 py-1 rounded-full transition-colors disabled:opacity-50 cursor-pointer ${
                                 p.is_active ? 'bg-green-50 text-green-700 hover:bg-green-100' : 'bg-red-50 text-red-600 hover:bg-red-100'
                               }`}

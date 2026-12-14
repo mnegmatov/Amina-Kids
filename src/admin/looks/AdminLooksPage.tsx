@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   AlertCircle,
@@ -34,12 +34,14 @@ import {
   deleteUnusedProductImage,
   prepareProductPhoto,
   readImageDimensions,
+  removeOrphanUploadedImage,
   uploadProductImage,
 } from '../products/productImages';
 import { clampPercent } from '../../lib/lookGeometry';
 import { ShopTheLook } from '../../components/ShopTheLook';
 import { LookCanvasEditor, type EditorLookPin } from './LookCanvasEditor';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { describeAdminError } from '../../lib/adminErrors';
 
 interface AdminLooksPageProps {
   user?: User | null;
@@ -61,6 +63,9 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDeleteLook, setPendingDeleteLook] = useState<ShopLook | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const savingRef = useRef(false);
+  const deletingRef = useRef(false);
+  const busyRef = useRef(false);
 
   // Editor state
   const [title, setTitle] = useState('');
@@ -83,6 +88,15 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
 
   useBodyScrollLock(Boolean(pendingDeleteLook));
 
+  useEffect(() => {
+    if (!pendingDeleteLook) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deleting) setPendingDeleteLook(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [pendingDeleteLook, deleting]);
+
   const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const loadData = useCallback(async () => {
@@ -91,12 +105,19 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
     try {
       const [looksList, catalogProducts] = await Promise.all([
         fetchAdminShopLooks(),
-        fetchProductsFromSupabase(),
+        fetchProductsFromSupabase(true),
       ]);
       setLooks(looksList);
       setProducts(catalogProducts);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось загрузить образы.');
+      setError(
+        describeAdminError(err, 'Не удалось загрузить образы.', {
+          missingTableMessage:
+            'Таблицы образов не найдены. Администратору нужно применить SQL-миграцию supabase-shop-looks.sql.',
+          permissionMessage:
+            'Недостаточно прав для просмотра образов. Проверьте admin_users и RLS-политики образов.',
+        }),
+      );
     } finally {
       setLoading(false);
     }
@@ -119,6 +140,12 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
     }
     const url = URL.createObjectURL(selectedFile);
     setFilePreviewUrl(url);
+    void readImageDimensions(selectedFile).then((dims) => {
+      if (dims) {
+        setImageWidth(dims.width);
+        setImageHeight(dims.height);
+      }
+    });
     return () => URL.revokeObjectURL(url);
   }, [selectedFile]);
 
@@ -178,9 +205,9 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
   const activeImageUrl = filePreviewUrl ?? (removeImage ? null : existingImageUrl);
 
   const handleAddPin = (xPercent: number, yPercent: number) => {
-    const firstProduct = products[0];
+    const firstProduct = products.find((product) => !product.archived);
     if (!firstProduct) {
-      setFormError('В каталоге пока нет активных товаров для привязки.');
+      setFormError('В каталоге пока нет активных товаров для привязки. Восстановите товар из архива или создайте новый.');
       return;
     }
     const key = crypto.randomUUID();
@@ -233,8 +260,8 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
       title: title.trim() || 'Собери образ',
       subtitle: subtitle.trim() || null,
       image_url: activeImageUrl,
-      image_width: filePreviewUrl ? null : imageWidth,
-      image_height: filePreviewUrl ? null : imageHeight,
+      image_width: imageWidth,
+      image_height: imageHeight,
       is_published: true,
       is_active: true,
       sort_order: sortOrder,
@@ -249,20 +276,28 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
         sort_order: idx + 1,
       })),
     }),
-    [view, title, subtitle, activeImageUrl, filePreviewUrl, imageWidth, imageHeight, sortOrder, pins],
+    [view, title, subtitle, activeImageUrl, imageWidth, imageHeight, sortOrder, pins],
   );
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (saving) return;
+    if (savingRef.current || deletingRef.current) return;
     if (!title.trim()) {
       setFormError('Укажите название образа.');
       return;
     }
-    if (isPublished && !activeImageUrl) {
-      setFormError('Добавьте фотографию перед публикацией образа.');
+    const missingPin = pins.find((pin) => !productsById.has(pin.product_id));
+    if (missingPin) {
+      setFormError(
+        `Товар «${missingPin.label?.trim() || missingPin.product_id}», привязанный к точке, удалён из каталога. Выберите другой товар для этой точки или удалите её.`,
+      );
       return;
     }
+    if (pins.some((pin) => productsById.get(pin.product_id)?.archived)) {
+      setFormError('Одна из точек привязана к товару в архиве. На витрине такая точка будет скрыта — выберите активный товар.');
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     setFormError('');
 
@@ -277,9 +312,10 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
       if (selectedFile) {
         const prepared = await prepareProductPhoto(selectedFile);
         const dims = await readImageDimensions(prepared);
-        if (!dims) throw new Error('Не удалось прочитать фотографию образа.');
-        nextWidth = dims.width;
-        nextHeight = dims.height;
+        if (dims) {
+          nextWidth = dims.width;
+          nextHeight = dims.height;
+        }
         uploadedImageUrl = await uploadProductImage(prepared, 'looks');
         nextImageUrl = uploadedImageUrl;
       }
@@ -315,15 +351,18 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
       setSuccessMessage('Образ сохранён.');
     } catch (err) {
       if (uploadedImageUrl) {
-        await deleteUnusedProductImage(uploadedImageUrl).catch(() => {});
+        await removeOrphanUploadedImage(uploadedImageUrl).catch(() => {});
       }
-      setFormError(err instanceof Error ? err.message : 'Не удалось сохранить образ.');
+      setFormError(describeAdminError(err, 'Не удалось сохранить образ.'));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const handleMakeActive = async (look: ShopLook) => {
+    if (busyRef.current || deletingRef.current || savingRef.current) return;
+    busyRef.current = true;
     setBusyId(look.id);
     setError('');
     try {
@@ -331,45 +370,53 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
       await loadData();
       setSuccessMessage(`Образ «${look.title}» выбран активным на главной.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось сменить активный образ.');
+      setError(describeAdminError(err, 'Не удалось сменить активный образ.'));
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   };
 
   const handleTogglePublish = async (look: ShopLook) => {
+    if (busyRef.current || deletingRef.current || savingRef.current) return;
+    busyRef.current = true;
     setBusyId(look.id);
     setError('');
     try {
-      if (!look.is_published && !look.image_url) {
-        throw new Error('Добавьте фотографию перед публикацией образа.');
-      }
       await toggleShopLookPublished(look.id, !look.is_published);
       await loadData();
       setSuccessMessage(look.is_published ? 'Образ скрыт с витрины.' : 'Образ опубликован.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось изменить статус публикации.');
+      setError(describeAdminError(err, 'Не удалось изменить статус публикации.'));
     } finally {
+      busyRef.current = false;
       setBusyId(null);
     }
   };
 
   const confirmDeleteLook = async () => {
-    if (!pendingDeleteLook || deleting) return;
+    if (!pendingDeleteLook || deletingRef.current || savingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     setError('');
     try {
       const result = await deleteAdminShopLook(pendingDeleteLook.id);
+      setPendingDeleteLook(null);
+      if (!result.deleted) {
+        await loadData();
+        setSuccessMessage('Образ уже был удалён в другой вкладке. Список обновлён.');
+        return;
+      }
       if (result.removed_image_url) {
         await deleteUnusedProductImage(result.removed_image_url);
       }
-      setPendingDeleteLook(null);
       await loadData();
       setSuccessMessage('Образ удалён.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось удалить образ.');
+      setError(describeAdminError(err, 'Не удалось удалить образ.'));
       setPendingDeleteLook(null);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -489,18 +536,18 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                     <button
                       type="button"
                       onClick={() => openEditor(look)}
-                      disabled={busyId === look.id}
+                      disabled={busyId !== null}
                       className="flex-1 min-h-[40px] px-4 py-2 rounded-full bg-[#4A3A0B] hover:bg-[#2C2008] text-[#F7F1E5] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                       <span>Редактировать</span>
                     </button>
 
-                    {look.is_published && !look.is_active && (
+                    {!look.is_active && (
                       <button
                         type="button"
                         onClick={() => void handleMakeActive(look)}
-                        disabled={busyId === look.id}
+                        disabled={busyId !== null}
                         className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#FAF6F0] hover:bg-[#EFE7D8] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] cursor-pointer disabled:opacity-50"
                       >
                         Сделать активным
@@ -510,7 +557,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                     <button
                       type="button"
                       onClick={() => void handleTogglePublish(look)}
-                      disabled={busyId === look.id}
+                      disabled={busyId !== null}
                       className="min-h-[40px] px-3.5 py-2 rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
                       {look.is_published ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -520,7 +567,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                     <button
                       type="button"
                       onClick={() => setPendingDeleteLook(look)}
-                      disabled={busyId === look.id}
+                      disabled={busyId !== null}
                       aria-label={`Удалить образ ${look.title}`}
                       className="min-h-[40px] min-w-[40px] rounded-full bg-[#FCE9E7] hover:bg-[#F7D7D4] text-[#A14D46] inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
                     >
@@ -568,10 +615,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                     type="checkbox"
                     className="h-4 w-4 accent-[#4A3A0B]"
                     checked={isPublished}
-                    onChange={(e) => {
-                      setIsPublished(e.target.checked);
-                      if (!e.target.checked) setIsActive(false);
-                    }}
+                    onChange={(e) => setIsPublished(e.target.checked)}
                   />
                   <span>Опубликовать</span>
                 </label>
@@ -580,7 +624,6 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                     type="checkbox"
                     className="h-4 w-4 accent-[#4A3A0B]"
                     checked={isActive}
-                    disabled={!isPublished}
                     onChange={(e) => setIsActive(e.target.checked)}
                   />
                   <span>Активный на главной</span>
@@ -702,6 +745,10 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                   onSelectPin={setSelectedPinKey}
                   onAddPin={handleAddPin}
                   onMovePin={handleMovePin}
+                  onImageDimensions={(w, h) => {
+                    setImageWidth(w);
+                    setImageHeight(h);
+                  }}
                 />
               </div>
 
@@ -779,13 +826,30 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                           });
                         }}
                       >
+                        {!selectedPinProduct && (
+                          <option value={selectedPin.product_id}>
+                            {selectedPin.product_id} — товар удалён из каталога
+                          </option>
+                        )}
                         {products.map((prod) => (
                           <option key={prod.id} value={prod.id}>
                             {prod.name}
+                            {prod.archived ? ' (в архиве)' : ''}
                           </option>
                         ))}
                       </select>
                     </label>
+
+                    {!selectedPinProduct && (
+                      <p role="alert" className="rounded-xl bg-[#FCE9E7] px-3 py-2 text-[11px] font-medium text-[#A14D46]">
+                        Товар этой точки удалён из каталога. Выберите другой товар или удалите точку перед сохранением.
+                      </p>
+                    )}
+                    {selectedPinProduct?.archived && (
+                      <p className="rounded-xl bg-[#FFF8E8] px-3 py-2 text-[11px] font-medium text-[#7A5708]">
+                        Товар находится в архиве: на витрине эта точка скрыта. Восстановите товар или выберите активный.
+                      </p>
+                    )}
 
                     {selectedPinProduct && selectedPinProduct.colors.length > 0 && (
                       <label className="block text-xs font-semibold text-[#7A695D]">
@@ -823,7 +887,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                           type="number"
                           min={0}
                           max={100}
-                          step="0.1"
+                          step="0.001"
                           className={fieldClass}
                           value={selectedPin.x_percent}
                           onChange={(e) =>
@@ -837,7 +901,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                           type="number"
                           min={0}
                           max={100}
-                          step="0.1"
+                          step="0.001"
                           className={fieldClass}
                           value={selectedPin.y_percent}
                           onChange={(e) =>
@@ -856,7 +920,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
             <div className="bg-[#EFE7D8]/70 rounded-[26px] border border-[#E6DDD0] p-5 sm:p-8 flex justify-center">
               <div className="w-full max-w-[375px] rounded-[36px] border-[10px] border-[#2C2008] bg-[#F7F1E5] p-3.5 shadow-2xl">
                 <ShopTheLook
-                  products={products}
+                  products={products.filter((product) => !product.archived)}
                   looks={[draftLookForPreview]}
                   previewMode="mobile"
                   onAddToCart={() => {}}
@@ -870,7 +934,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
             <div className="bg-[#F7F1E5] rounded-[26px] border border-[#E6DDD0] p-6 sm:p-8">
               <div className="max-w-[960px] mx-auto">
                 <ShopTheLook
-                  products={products}
+                  products={products.filter((product) => !product.archived)}
                   looks={[draftLookForPreview]}
                   previewMode="desktop"
                   onAddToCart={() => {}}

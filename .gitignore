@@ -10,3 +10,5 @@ dist-cloudflare/
 .wrangler/
 .netlify/
 .dev.vars*
+
+supabase/.temp/

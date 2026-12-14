@@ -14,7 +14,8 @@ interface ShopTheLookProps {
   onSelectProduct: (product: Product) => void;
   /** Used by Admin Studio live preview so phone/desktop frames render exact mobile/desktop layouts regardless of host viewport. */
   previewMode?: 'mobile' | 'desktop';
-  fallbackProducts?: Product[];
+  /** Enables local static look fallback only when running offline without Supabase. */
+  allowOfflineFallback?: boolean;
 }
 
 interface ResolvedLookPin {
@@ -32,8 +33,8 @@ interface ResolvedLookPin {
 
 const FALLBACK_COLOR: ProductColor = { name: 'Базовый', hex: '#F7F1E5' };
 
-const DEFAULT_LOOK: ShopLook = {
-  id: 'default-look',
+const OFFLINE_DEMO_LOOK: ShopLook = {
+  id: 'offline-demo-look',
   title: 'Собери образ',
   subtitle: 'Готовые сочетания для маленьких моментов',
   image_url: '/catalog/look-main.jpg',
@@ -43,35 +44,11 @@ const DEFAULT_LOOK: ShopLook = {
   is_active: true,
   sort_order: 0,
   pins: [
-    { id: 'cardigan', look_id: 'default-look', product_id: 'ak-006', color_name: null, label: 'Кардиган', x_percent: 37, y_percent: 44, sort_order: 1 },
-    { id: 'dress', look_id: 'default-look', product_id: 'ak-001', color_name: 'Молочный', label: 'Платье', x_percent: 56, y_percent: 63, sort_order: 2 },
-    { id: 'hat', look_id: 'default-look', product_id: 'ak-007', color_name: null, label: 'Шляпка', x_percent: 64, y_percent: 23, sort_order: 3 },
+    { id: 'cardigan', look_id: 'offline-demo-look', product_id: 'ak-006', color_name: null, label: 'Кардиган', x_percent: 37, y_percent: 44, sort_order: 1 },
+    { id: 'dress', look_id: 'offline-demo-look', product_id: 'ak-001', color_name: 'Молочный', label: 'Платье', x_percent: 56, y_percent: 63, sort_order: 2 },
+    { id: 'hat', look_id: 'offline-demo-look', product_id: 'ak-007', color_name: null, label: 'Шляпка', x_percent: 64, y_percent: 23, sort_order: 3 },
   ],
 };
-
-const DEFAULT_PIN_KEYWORDS: Record<string, RegExp> = {
-  cardigan: /кардиган|джемпер|свитшот|трикотаж/i,
-  dress: /платье «амина»|платье|сарафан/i,
-  hat: /шляп|панам|головн/i,
-};
-
-function defaultLookForProducts(products: Product[]): ShopLook {
-  const inStock = products.filter((product) => product.inStock);
-  const pool = inStock.length ? inStock : products;
-  const used = new Set<string>();
-  const pins = DEFAULT_LOOK.pins.flatMap((pin) => {
-    const unused = pool.filter((product) => !used.has(product.id));
-    const candidates = unused.length ? unused : pool;
-    const pattern = DEFAULT_PIN_KEYWORDS[pin.id];
-    const product = candidates.find(({ id }) => id === pin.product_id)
-      ?? candidates.find(({ name, subcategory }) => pattern.test(name) || pattern.test(subcategory))
-      ?? candidates[0];
-    if (!product) return [];
-    used.add(product.id);
-    return [{ ...pin, product_id: product.id, color_name: null }];
-  });
-  return { ...DEFAULT_LOOK, pins };
-}
 
 function sortLooksForStorefront(looks: ShopLook[]): ShopLook[] {
   return [...looks].sort((a, b) => {
@@ -102,13 +79,13 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
   onAddToCart,
   onSelectProduct,
   previewMode,
-  fallbackProducts,
+  allowOfflineFallback = false,
 }) => {
   const availableLooks = useMemo(() => {
     if (looks && looks.length > 0) return sortLooksForStorefront(looks);
-    if (fallbackProducts) return [defaultLookForProducts(fallbackProducts)];
+    if (allowOfflineFallback) return [OFFLINE_DEMO_LOOK];
     return [];
-  }, [looks, fallbackProducts]);
+  }, [looks, allowOfflineFallback]);
 
   const [lookIndex, setLookIndex] = useState(0);
   const safeLookIndex = availableLooks.length > 0 ? Math.min(lookIndex, availableLooks.length - 1) : 0;

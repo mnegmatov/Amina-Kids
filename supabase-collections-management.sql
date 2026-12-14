@@ -4,7 +4,20 @@ begin;
 -- Allow collections without a cover image while preserving URL validation when set.
 alter table public.product_collections alter column cover_url drop not null;
 
-alter table public.product_collections drop constraint if exists product_collections_cover_url_check;
+do $$
+declare
+  v_con record;
+begin
+  for v_con in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.product_collections'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) ilike '%cover_url%'
+  loop
+    execute format('alter table public.product_collections drop constraint if exists %I', v_con.conname);
+  end loop;
+end $$;
 
 alter table public.product_collections
   add constraint product_collections_cover_url_check
@@ -15,6 +28,13 @@ alter table public.product_collections
       and cover_url ~ '^https://[^/]+\.supabase\.co/storage/v1/object/public/product-images/'
     )
   );
+
+grant delete on public.product_collections to authenticated;
+
+drop policy if exists "collection_delete" on public.product_collections;
+create policy "collection_delete" on public.product_collections
+for delete to authenticated
+using (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 -- Atomically detaches products (guaranteeing placement invariant) and deletes the collection
 -- without touching products, product images, orders, or order history.
