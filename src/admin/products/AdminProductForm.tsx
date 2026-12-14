@@ -6,7 +6,13 @@ import { AGE_OPTIONS, EDITOR_AGE_OPTIONS, LEGACY_AGES, type AgeBand } from '../.
 import type { ProductCollection } from '../../lib/collections';
 import { formatPrice } from '../../utils/format';
 import { AdminProductHistory } from './AdminProductHistory';
-import { prepareProductPhoto, PRODUCT_PHOTO_ACCEPT, uploadProductImage } from './productImages';
+import {
+  collectProductPhotoUrls,
+  deleteUnusedProductImages,
+  prepareProductPhoto,
+  PRODUCT_PHOTO_ACCEPT,
+  uploadProductImage,
+} from './productImages';
 import {
   AdminProductInput,
   AdminVariantInput,
@@ -238,6 +244,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
   };
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState('');
   const [stockConflict, setStockConflict] = useState(false);
   const [uploadingImageIndex, setUploadingImageIndex] = useState<number | null>(null);
@@ -299,7 +306,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || uploadingImageIndex !== null) return;
+    if (submittingRef.current || uploadingImageIndex !== null) return;
     setError('');
     setStockConflict(false);
 
@@ -421,10 +428,20 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
       images: cleanImages,
     };
 
+    submittingRef.current = true;
     setSubmitting(true);
+    const previousPhotoUrls = collectProductPhotoUrls(initialProduct);
+    const nextPhotoUrls = new Set(
+      images.map((image) => image.url.trim()).filter(Boolean),
+    );
     try {
       if (isEditing && initialProduct) {
         await updateAdminProduct(initialProduct.id, productFields, cleanVariants, fields.expectedVariants);
+        try {
+          await deleteUnusedProductImages(previousPhotoUrls.filter((url) => !nextPhotoUrls.has(url)));
+        } catch {
+          /* cleanup is best-effort and must not fail the save */
+        }
       } else {
         await createAdminProduct({ id: trimmedId, ...productFields }, cleanVariants);
       }
@@ -435,6 +452,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
       setError(err instanceof Error ? err.message : 'Не удалось сохранить товар.');
       setStockConflict(((err as { cause?: { code?: string } })?.cause?.code) === '40001');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

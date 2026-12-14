@@ -9,10 +9,12 @@ import { AdminProductsPage } from './products/AdminProductsPage';
 import { AdminOrdersPage } from './orders/AdminOrdersPage';
 import { AdminPromoCodesPage } from './promo/AdminPromoCodesPage';
 import { AdminReviewsPage } from './reviews/AdminReviewsPage';
+import { AdminLooksPage } from './looks/AdminLooksPage';
 
 const LOGIN_PATH = '/admin/login';
 const DASHBOARD_PATH = '/admin';
 const PRODUCTS_PATH = '/admin/products';
+const LOOKS_PATH = '/admin/looks';
 const ORDERS_PATH = '/admin/orders';
 const PROMO_CODES_PATH = '/admin/promo-codes';
 const REVIEWS_PATH = '/admin/reviews';
@@ -56,6 +58,10 @@ export default function AdminApp() {
 
   if (pathname === PRODUCTS_PATH || pathname === `${PRODUCTS_PATH}/`) {
     return <AdminProductsPage user={user} />;
+  }
+
+  if (pathname === LOOKS_PATH || pathname === `${LOOKS_PATH}/`) {
+    return <AdminLooksPage user={user} />;
   }
 
   if (pathname === ORDERS_PATH || pathname === `${ORDERS_PATH}/`) {

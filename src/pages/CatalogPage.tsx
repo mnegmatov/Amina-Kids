@@ -170,7 +170,13 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
               <button key={collection.id} aria-pressed={collectionId === collection.id}
                 onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
                 className="overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white text-left aria-pressed:ring-2 aria-pressed:ring-[#E2A69B]">
-                <img src={collection.cover_url} alt="" loading="lazy" className="aspect-[3/2] w-full object-cover" />
+                {collection.cover_url ? (
+                  <img src={collection.cover_url} alt="" loading="lazy" className="aspect-[3/2] w-full object-cover" />
+                ) : (
+                  <div className="aspect-[3/2] w-full bg-[#FAF6F0] border-b border-[#EFE7D8] flex flex-col items-center justify-center gap-1 text-[#C88B80]">
+                    <span className="font-serif text-sm tracking-wider uppercase text-[#4A3A0B]/70">AMINA KIDS</span>
+                  </div>
+                )}
                 <span className="block p-3 text-sm font-semibold">{collection.name}</span>
               </button>
             ))}

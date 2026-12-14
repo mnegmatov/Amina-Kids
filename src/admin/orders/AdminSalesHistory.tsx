@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchAdminSalesHistory, type SalesFilters, type SalesHistory } from '../adminAnalytics';
 import { formatOrderAmount } from '../../utils/format';
+import { describeAdminError } from '../../lib/adminErrors';
 
 const PAGE_SIZE = 25;
 const input = 'mt-1 block min-h-11 w-full rounded-xl border border-[#E8E0D5] bg-white px-3 text-sm';
@@ -27,7 +28,13 @@ export function AdminSalesHistory() {
     setError('');
     fetchAdminSalesHistory(request.filters, request.page)
       .then((report) => { if (active) setReport(report); })
-      .catch(() => { if (active) setError('Не удалось получить историю продаж. Проверьте даты и повторите.'); })
+      .catch((err) => { if (active) setError(describeAdminError(err, 'Не удалось получить историю продаж. Проверьте даты и повторите.', {
+        missingFunctionMessage:
+          'Функция истории продаж не создана в базе. Администратору нужно применить SQL-миграцию supabase-admin-history.sql.',
+        missingTableMessage:
+          'Таблицы истории продаж не найдены. Администратору нужно применить SQL-миграцию supabase-admin-history.sql.',
+        invalidInputMessage: 'Проверьте период и фильтры: сервер отклонил параметры запроса.',
+      })); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [open, request]);

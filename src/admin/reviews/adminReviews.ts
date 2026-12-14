@@ -1,3 +1,4 @@
+import { describeAdminError } from '../../lib/adminErrors';
 import { supabase } from '../../lib/supabase';
 
 export type ReviewStatus = 'pending' | 'approved' | 'rejected';
@@ -20,11 +21,16 @@ export class AdminReviewsError extends Error {
 }
 
 function toFriendlyMessage(error: unknown, fallback: string): string {
-  const code = (error as { code?: string } | null)?.code;
-  if (code === '42501' || code === '401') {
-    return 'Недостаточно прав. Убедитесь, что ваш аккаунт добавлен в admin_users и выполнена миграция supabase-product-reviews-migration.sql.';
-  }
-  return fallback;
+  return describeAdminError(error, fallback, {
+    permissionMessage:
+      'Недостаточно прав. Убедитесь, что ваш аккаунт добавлен в admin_users и выполнена миграция supabase-product-reviews-migration.sql.',
+    missingColumnMessage:
+      'Схема отзывов устарела (нет колонки status/purchase_verified). Примените миграции supabase-product-reviews-migration.sql и supabase-verified-reviews.sql.',
+    missingTableMessage:
+      'Таблица отзывов не найдена. Примените миграцию supabase-product-reviews-migration.sql.',
+    checkMessage: 'Отзыв не прошёл проверку: оценка должна быть от 1 до 5, статус — допустимым.',
+    invalidInputMessage: 'Не удалось применить операцию к отзыву: проверьте его статус и обновите страницу.',
+  });
 }
 
 /**
@@ -47,17 +53,33 @@ export async function fetchAdminReviews(): Promise<AdminReview[]> {
 }
 
 export async function setReviewStatus(id: string, status: ReviewStatus): Promise<void> {
-  const { error } = await supabase.from('product_reviews').update({ status }).eq('id', id);
+  const { data, error } = await supabase
+    .from('product_reviews')
+    .update({ status })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
 
   if (error) {
     throw new AdminReviewsError(toFriendlyMessage(error, 'Не удалось изменить статус отзыва.'), error);
   }
+  if (!data) {
+    throw new AdminReviewsError('Отзыв не найден или уже удалён. Обновите список и повторите.');
+  }
 }
 
 export async function deleteAdminReview(id: string): Promise<void> {
-  const { error } = await supabase.from('product_reviews').delete().eq('id', id);
+  const { data, error } = await supabase
+    .from('product_reviews')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
 
   if (error) {
     throw new AdminReviewsError(toFriendlyMessage(error, 'Не удалось удалить отзыв.'), error);
+  }
+  if (!data) {
+    throw new AdminReviewsError('Отзыв уже удалён или недоступен. Обновите список.');
   }
 }

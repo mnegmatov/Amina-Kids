@@ -1,96 +1,179 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ImageOff, X } from 'lucide-react';
 import { Product, ProductColor } from '../types';
 import { formatPrice } from '../utils/format';
+import { imagesForColor, variantChoices } from '../lib/catalogOptions';
+import { naturalToContainerPercent } from '../lib/lookGeometry';
+import type { ShopLook } from '../lib/shopLooks';
 
 interface ShopTheLookProps {
   products: Product[];
+  looks?: ShopLook[];
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
   onSelectProduct: (product: Product) => void;
+  /** Used by Admin Studio live preview so phone/desktop frames render exact mobile/desktop layouts regardless of host viewport. */
+  previewMode?: 'mobile' | 'desktop';
+  /** Enables local static look fallback only when running offline without Supabase. */
+  allowOfflineFallback?: boolean;
 }
 
-interface LookPinSpec {
-  id: 'cardigan' | 'dress' | 'hat';
-  x: number;
-  y: number;
+interface ResolvedLookPin {
+  id: string;
+  xNat: number;
+  yNat: number;
+  xBox: number;
+  yBox: number;
+  visible: boolean;
   popoverSide: 'left' | 'right';
   shortLabel: string;
-  keywordPattern: RegExp;
-  fallbackId: string;
-}
-
-interface ResolvedLookPin extends LookPinSpec {
+  boundColorName: string | null;
   product: Product;
 }
 
-const LOOK_PINS: LookPinSpec[] = [
-  {
-    id: 'cardigan',
-    x: 37,
-    y: 44,
-    popoverSide: 'left',
-    shortLabel: 'Кардиган',
-    keywordPattern: /кардиган|джемпер|свитшот|трикотаж/i,
-    fallbackId: 'ak-006',
-  },
-  {
-    id: 'dress',
-    x: 56,
-    y: 63,
-    popoverSide: 'right',
-    shortLabel: 'Платье',
-    keywordPattern: /платье «амина»|платье|сарафан/i,
-    fallbackId: 'ak-001',
-  },
-  {
-    id: 'hat',
-    x: 64,
-    y: 23,
-    popoverSide: 'right',
-    shortLabel: 'Шляпка',
-    keywordPattern: /шляп|панам|головн/i,
-    fallbackId: 'ak-007',
-  },
-];
-
 const FALLBACK_COLOR: ProductColor = { name: 'Базовый', hex: '#F7F1E5' };
 
-function resolveLookPins(products: Product[]): ResolvedLookPin[] {
-  if (products.length === 0) return [];
-  const inStockPool = products.filter((p) => p.inStock);
-  const pool = inStockPool.length > 0 ? inStockPool : products;
-  const usedIds = new Set<string>();
+const OFFLINE_DEMO_LOOK: ShopLook = {
+  id: 'offline-demo-look',
+  title: 'Собери образ',
+  subtitle: 'Готовые сочетания для маленьких моментов',
+  image_url: '/catalog/look-main.jpg',
+  image_width: 1408,
+  image_height: 768,
+  is_published: true,
+  is_active: true,
+  sort_order: 0,
+  pins: [
+    { id: 'cardigan', look_id: 'offline-demo-look', product_id: 'ak-006', color_name: null, label: 'Кардиган', x_percent: 37, y_percent: 44, sort_order: 1 },
+    { id: 'dress', look_id: 'offline-demo-look', product_id: 'ak-001', color_name: 'Молочный', label: 'Платье', x_percent: 56, y_percent: 63, sort_order: 2 },
+    { id: 'hat', look_id: 'offline-demo-look', product_id: 'ak-007', color_name: null, label: 'Шляпка', x_percent: 64, y_percent: 23, sort_order: 3 },
+  ],
+};
 
-  return LOOK_PINS.map((pin) => {
-    const available = pool.filter((p) => !usedIds.has(p.id));
-    const candidates = available.length > 0 ? available : pool;
+function sortLooksForStorefront(looks: ShopLook[]): ShopLook[] {
+  return [...looks].sort((a, b) => {
+    if (a.is_active !== b.is_active) return Number(b.is_active) - Number(a.is_active);
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+    return a.title.localeCompare(b.title, 'ru');
+  });
+}
 
-    const matchById = candidates.find((p) => p.id === pin.fallbackId);
-    const matchByKeyword = candidates.find(
-      (p) => pin.keywordPattern.test(p.name) || pin.keywordPattern.test(p.subcategory)
+function initialColorForPin(product: Product, boundColorName: string | null): ProductColor {
+  if (boundColorName) {
+    const match = product.colors.find(
+      (c) => c.name.trim().toLowerCase() === boundColorName.trim().toLowerCase(),
     );
-    const chosen = matchById || matchByKeyword || candidates[0];
-    if (!chosen) return null;
-
-    usedIds.add(chosen.id);
-    return { ...pin, product: chosen };
-  }).filter((item): item is ResolvedLookPin => item !== null);
+    if (match) return match;
+  }
+  const preferredName = product.catalogDetails?.defaultColor;
+  if (preferredName) {
+    const match = product.colors.find((c) => c.name === preferredName);
+    if (match) return match;
+  }
+  return product.colors[0] ?? FALLBACK_COLOR;
 }
 
 export const ShopTheLook: React.FC<ShopTheLookProps> = ({
   products,
+  looks,
   onAddToCart,
   onSelectProduct,
+  previewMode,
+  allowOfflineFallback = false,
 }) => {
-  const resolvedPins = useMemo(() => resolveLookPins(products), [products]);
-  const [activePinId, setActivePinId] = useState<LookPinSpec['id']>('dress');
+  const availableLooks = useMemo(() => {
+    if (looks && looks.length > 0) return sortLooksForStorefront(looks);
+    if (allowOfflineFallback) return [OFFLINE_DEMO_LOOK];
+    return [];
+  }, [looks, allowOfflineFallback]);
+
+  const [lookIndex, setLookIndex] = useState(0);
+  const safeLookIndex = availableLooks.length > 0 ? Math.min(lookIndex, availableLooks.length - 1) : 0;
+  const currentLook = availableLooks[safeLookIndex] ?? null;
+
+  useEffect(() => {
+    setLookIndex(0);
+  }, [availableLooks.length, availableLooks[0]?.id]);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [boxSize, setBoxSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [loadedImgDims, setLoadedImgDims] = useState<{ url: string; width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      setBoxSize((prev) =>
+        Math.abs(prev.width - rect.width) < 0.5 && Math.abs(prev.height - rect.height) < 0.5
+          ? prev
+          : { width: rect.width, height: rect.height },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [currentLook?.id, previewMode]);
+
+  const naturalWidth =
+    (loadedImgDims?.url === currentLook?.image_url ? loadedImgDims?.width : 0) ||
+    currentLook?.image_width ||
+    0;
+  const naturalHeight =
+    (loadedImgDims?.url === currentLook?.image_url ? loadedImgDims?.height : 0) ||
+    currentLook?.image_height ||
+    0;
+
+  const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const resolvedPins: ResolvedLookPin[] = useMemo(() => {
+    if (!currentLook) return [];
+    return currentLook.pins
+      .map((pin) => {
+        const product = productsById.get(pin.product_id);
+        if (!product) return null;
+        const mapped = naturalToContainerPercent(
+          pin.x_percent,
+          pin.y_percent,
+          naturalWidth,
+          naturalHeight,
+          boxSize.width,
+          boxSize.height,
+          'cover',
+        );
+        const side: 'left' | 'right' = mapped.x >= 52 ? 'left' : 'right';
+        return {
+          id: pin.id,
+          xNat: pin.x_percent,
+          yNat: pin.y_percent,
+          xBox: mapped.x,
+          yBox: mapped.y,
+          visible: mapped.visible,
+          popoverSide: side,
+          shortLabel: pin.label?.trim() || product.subcategory || product.name,
+          boundColorName: pin.color_name ?? null,
+          product,
+        };
+      })
+      .filter((item): item is ResolvedLookPin => item !== null);
+  }, [currentLook, productsById, naturalWidth, naturalHeight, boxSize.width, boxSize.height]);
+
+  const [activePinId, setActivePinId] = useState<string>('');
   const [popoverOpen, setPopoverOpen] = useState<boolean>(true);
   const [selectedColors, setSelectedColors] = useState<Record<string, ProductColor>>({});
+  const [selectedSizes, setSelectedSizes] = useState<Record<string, string | null>>({});
   const [addedPins, setAddedPins] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    if (resolvedPins.length === 0) return;
+    if (resolvedPins.length === 0) {
+      setActivePinId('');
+      return;
+    }
     if (!resolvedPins.some((p) => p.id === activePinId)) {
       setActivePinId(resolvedPins[0].id);
       setPopoverOpen(true);
@@ -108,16 +191,19 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [popoverOpen]);
 
-  if (products.length === 0 || resolvedPins.length === 0) {
+  // Swipe support for switching multiple published looks on touch devices
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  if (!currentLook) {
     return null;
   }
 
-  const activePin = resolvedPins.find((p) => p.id === activePinId) ?? resolvedPins[0];
+  const activePin = resolvedPins.find((p) => p.id === activePinId) ?? resolvedPins[0] ?? null;
 
   const getSelectedColor = (pin: ResolvedLookPin): ProductColor =>
-    selectedColors[pin.id] ?? pin.product.colors[0] ?? FALLBACK_COLOR;
+    selectedColors[pin.id] ?? initialColorForPin(pin.product, pin.boundColorName);
 
-  const handlePinClick = (pinId: LookPinSpec['id']) => {
+  const handlePinClick = (pinId: string) => {
     if (activePinId === pinId) {
       setPopoverOpen((prev) => !prev);
     } else {
@@ -126,10 +212,24 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
     }
   };
 
+  const handleColorSelect = (pin: ResolvedLookPin, col: ProductColor) => {
+    setSelectedColors((prev) => ({ ...prev, [pin.id]: col }));
+    const chosenSize = selectedSizes[pin.id];
+    if (chosenSize) {
+      const stillInStock = variantChoices(pin.product, col).some((c) => c.size === chosenSize && c.stock > 0);
+      if (!stillInStock) {
+        setSelectedSizes((prev) => ({ ...prev, [pin.id]: null }));
+      }
+    }
+  };
+
   const handleQuickAdd = (pin: ResolvedLookPin, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const color = getSelectedColor(pin);
-    const size = pin.product.sizes[0] || 'Стандарт';
+    const size = selectedSizes[pin.id];
+    if (!size) return;
+    const valid = variantChoices(pin.product, color).some((c) => c.size === size && c.stock > 0);
+    if (!valid || !pin.product.inStock) return;
     onAddToCart(pin.product, color, size);
     setAddedPins((prev) => ({ ...prev, [pin.id]: true }));
     setTimeout(() => {
@@ -137,9 +237,28 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
     }, 1600);
   };
 
+  const goToLook = (nextIdx: number) => {
+    if (availableLooks.length <= 1) return;
+    const wrapped = (nextIdx + availableLooks.length) % availableLooks.length;
+    setLookIndex(wrapped);
+    setPopoverOpen(true);
+  };
+
   const renderPopoverCard = (pin: ResolvedLookPin, showClose: boolean) => {
     const isAdded = Boolean(addedPins[pin.id]);
     const currentColor = getSelectedColor(pin);
+    const colorPhotos = imagesForColor(pin.product, currentColor);
+    const cardPhoto = colorPhotos[0] ?? '/editorial/photo-pending.png';
+    const choices = variantChoices(pin.product, currentColor);
+    const totalProductStock = pin.product.variants
+      ? pin.product.variants.reduce((sum, v) => sum + v.stock, 0)
+      : pin.product.inStock
+        ? 100
+        : 0;
+    const isOutOfStock = !pin.product.inStock || totalProductStock <= 0;
+    const selectedSize = selectedSizes[pin.id] ?? null;
+    const colorHasStock = choices.some((c) => c.stock > 0);
+    const canAdd = !isOutOfStock && Boolean(selectedSize);
 
     return (
       <>
@@ -151,7 +270,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
             aria-label={`Открыть товар ${pin.product.name}`}
           >
             <img
-              src={pin.product.images[0]}
+              src={cardPhoto}
               alt={pin.product.name}
               className="w-full h-full object-cover"
             />
@@ -178,26 +297,29 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
               )}
             </div>
 
-            <p className="text-[13px] font-medium text-[#6E5D4F] tabular-nums mt-0.5">
-              {formatPrice(pin.product.price)} с.
-            </p>
+            <div className="flex items-center gap-2 mt-0.5">
+              <p className="text-[13px] font-medium text-[#6E5D4F] tabular-nums">
+                {formatPrice(pin.product.price)} с.
+              </p>
+              {isOutOfStock && (
+                <span className="px-2 py-0.5 rounded-full bg-[#FCE9E7] text-[#A14D46] text-[10px] font-bold">
+                  Нет в наличии
+                </span>
+              )}
+            </div>
 
             {pin.product.colors.length > 0 && (
               <div className="flex items-center gap-1.5 mt-2">
-                {pin.product.colors.slice(0, 4).map((col) => {
+                {pin.product.colors.slice(0, 5).map((col) => {
                   const isColActive = currentColor.name === col.name;
                   return (
                     <button
                       key={col.name}
                       type="button"
-                      onClick={() =>
-                        setSelectedColors((prev) => ({
-                          ...prev,
-                          [pin.id]: col,
-                        }))
-                      }
+                      onClick={() => handleColorSelect(pin, col)}
                       title={col.name}
                       aria-label={`Выбрать цвет: ${col.name}`}
+                      aria-pressed={isColActive}
                       className="w-4 h-4 rounded-full flex items-center justify-center cursor-pointer"
                     >
                       <span
@@ -211,18 +333,67 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
                     </button>
                   );
                 })}
+                <span className="text-[10px] text-[#7A695D] truncate ml-0.5">{currentColor.name}</span>
               </div>
             )}
           </div>
         </div>
 
+        {/* Explicit Size Selector — never auto-adds first size */}
+        {!isOutOfStock && (
+          <div className="mt-2.5 pt-2.5 border-t border-[#F3ECE0] space-y-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#7A695D]">
+              {!colorHasStock
+                ? 'В этом цвете размеров нет'
+                : selectedSize
+                  ? `Размер: ${selectedSize}`
+                  : 'Выберите размер'}
+            </p>
+            {colorHasStock && (
+              <div className="flex flex-wrap gap-1">
+                {choices.map((choice) => {
+                  const disabled = choice.stock <= 0;
+                  const active = selectedSize === choice.size;
+                  return (
+                    <button
+                      key={choice.size}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={active}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedSizes((prev) => ({
+                          ...prev,
+                          [pin.id]: active ? null : choice.size,
+                        }));
+                      }}
+                      className={`min-h-[28px] px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                        disabled
+                          ? 'border-[#EFE7D8] bg-[#FAF6F0]/60 text-[#B8AAA0] line-through cursor-not-allowed'
+                          : active
+                            ? 'border-[#4A3A0B] bg-[#4A3A0B] text-[#F7F1E5] cursor-pointer'
+                            : 'border-[#E6DDD0] bg-[#FAF6F0] text-[#4A3A0B] hover:border-[#C88B80] cursor-pointer'
+                      }`}
+                    >
+                      {choice.size}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
+          disabled={!canAdd}
           onClick={(e) => handleQuickAdd(pin, e)}
-          className={`mt-3 w-full min-h-[38px] px-4 py-2 rounded-full text-xs font-medium flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer ${
-            isAdded
-              ? 'bg-[#2C2008] text-[#F7F1E5]'
-              : 'bg-[#4A3A0B] hover:bg-[#2C2008] text-[#F7F1E5]'
+          className={`mt-2.5 w-full min-h-[38px] px-4 py-2 rounded-full text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
+            !canAdd
+              ? 'bg-[#EFE7D8] text-[#7A695D] cursor-not-allowed'
+              : isAdded
+                ? 'bg-[#2C2008] text-[#F7F1E5] cursor-pointer active:scale-[0.97]'
+                : 'bg-[#4A3A0B] hover:bg-[#2C2008] text-[#F7F1E5] cursor-pointer active:scale-[0.97]'
           }`}
         >
           <AnimatePresence mode="wait" initial={false}>
@@ -246,7 +417,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ duration: 0.14 }}
               >
-                В корзину
+                {isOutOfStock ? 'Нет в наличии' : 'В корзину'}
               </motion.span>
             )}
           </AnimatePresence>
@@ -255,36 +426,98 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
     );
   };
 
+  const bannerAspectClass =
+    previewMode === 'mobile'
+      ? 'aspect-[16/10] rounded-[22px]'
+      : previewMode === 'desktop'
+        ? 'aspect-[2/1] rounded-[26px]'
+        : 'aspect-[16/10] sm:aspect-[2/1] rounded-[22px] sm:rounded-[26px]';
+
+  const showDesktopPopover = previewMode !== 'mobile';
+  const desktopPopoverVisibility = previewMode === 'desktop' ? 'block' : 'hidden sm:block';
+  const mobileDockVisibility =
+    previewMode === 'desktop' ? 'hidden' : previewMode === 'mobile' ? 'block' : 'sm:hidden';
+
   return (
-    <section id="shop-the-look" className="max-w-[960px] mx-auto px-4 sm:px-6 pt-7 sm:pt-10 scroll-mt-20">
+    <section
+      id="shop-the-look"
+      className={previewMode ? 'w-full' : 'max-w-[960px] mx-auto px-4 sm:px-6 pt-7 sm:pt-10 scroll-mt-20'}
+    >
       {/* Centered Editorial Heading */}
       <div className="text-center max-w-lg mx-auto">
         <h1 className="font-serif font-normal text-3xl sm:text-[40px] text-[#4A3A0B] tracking-tight leading-[1.15]">
           Собери образ
         </h1>
         <p className="text-xs sm:text-[13px] text-[#7A695D] mt-1.5">
-          Готовые сочетания для маленьких моментов
+          {currentLook.title && currentLook.title !== 'Собери образ'
+            ? currentLook.title
+            : currentLook.subtitle || 'Готовые сочетания для маленьких моментов'}
         </p>
+        {currentLook.title && currentLook.title !== 'Собери образ' && currentLook.subtitle && (
+          <p className="text-[11px] text-[#7A695D]/80 mt-0.5">{currentLook.subtitle}</p>
+        )}
       </div>
 
       {/* Editorial Flat-lay Banner with Interactive Hotspots */}
-      <div className="relative mt-6 sm:mt-7 w-full aspect-[16/10] sm:aspect-[2/1] rounded-[22px] sm:rounded-[26px] overflow-hidden shadow-[0_14px_40px_rgba(74,58,11,0.08)] bg-[#EAE1D4]">
-        <img
-          src="/catalog/look-main.jpg"
-          alt="Готовый образ AMINA KIDS: кардиган, хлопковое платье и соломенная шляпка"
-          className="w-full h-full object-cover select-none"
-          loading="eager"
-        />
+      <div
+        ref={containerRef}
+        data-no-pull-refresh
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1) return;
+          if ((e.target as HTMLElement).closest('button')) return;
+          swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }}
+        onTouchEnd={(e) => {
+          const start = swipeStartRef.current;
+          swipeStartRef.current = null;
+          if (!start || availableLooks.length <= 1) return;
+          const endTouch = e.changedTouches[0];
+          if (!endTouch) return;
+          const dx = endTouch.clientX - start.x;
+          const dy = endTouch.clientY - start.y;
+          if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
+            goToLook(dx < 0 ? safeLookIndex + 1 : safeLookIndex - 1);
+          }
+        }}
+        className={`relative mt-6 sm:mt-7 w-full ${bannerAspectClass} overflow-hidden shadow-[0_14px_40px_rgba(74,58,11,0.08)] bg-[#EAE1D4]`}
+      >
+        {currentLook.image_url ? (
+          <img
+            src={currentLook.image_url}
+            alt={currentLook.title || 'Готовый образ AMINA KIDS'}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                setLoadedImgDims({
+                  url: currentLook.image_url!,
+                  width: img.naturalWidth,
+                  height: img.naturalHeight,
+                });
+              }
+            }}
+            className="w-full h-full object-cover object-center select-none"
+            loading="eager"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#FAF6F0] text-[#C88B80]">
+            <ImageOff className="w-7 h-7" />
+            <span className="text-xs text-[#7A695D]">Фотография образа не загружена</span>
+          </div>
+        )}
 
         {/* Hotspot Pins */}
         {resolvedPins.map((pin) => {
-          const isSelected = pin.id === activePin.id;
+          if (!pin.visible) return null;
+          const isSelected = activePin?.id === pin.id;
           return (
             <button
               key={pin.id}
               type="button"
+              data-look-pin={pin.id}
+              data-natural-x={pin.xNat}
+              data-natural-y={pin.yNat}
               onClick={() => handlePinClick(pin.id)}
-              style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
+              style={{ left: `${pin.xBox}%`, top: `${pin.yBox}%` }}
               aria-label={`Показать товар: ${pin.product.name} (${pin.shortLabel})`}
               aria-pressed={isSelected}
               className="absolute -translate-x-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center z-20 cursor-pointer group focus-visible:outline-none"
@@ -304,69 +537,136 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
           );
         })}
 
-        {/* Floating White Popover Card (sm+ screens) */}
-        <AnimatePresence>
-          {popoverOpen && activePin && (
-            <motion.div
-              key={activePin.id}
-              initial={{ opacity: 0, scale: 0.94, y: 4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-              style={{
-                transformOrigin:
-                  activePin.popoverSide === 'right' ? 'left center' : 'right center',
-                top: `${Math.min(Math.max(activePin.y, 28), 66)}%`,
-                ...(activePin.popoverSide === 'right'
-                  ? { left: `calc(${activePin.x}% + 26px)` }
-                  : { right: `calc(${100 - activePin.x}% + 26px)` }),
-              }}
-              className="hidden sm:block absolute -translate-y-1/2 z-30 w-[256px] sm:w-[272px] bg-white rounded-[18px] p-3.5 shadow-[0_16px_40px_rgba(44,32,8,0.16)] border border-[#EAE2D6]"
-            >
-              {/* Caret Pointer */}
-              <span
-                aria-hidden="true"
-                className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-[#EAE2D6] ${
-                  activePin.popoverSide === 'right'
-                    ? '-left-1.5 border-l border-b'
-                    : '-right-1.5 border-r border-t'
-                }`}
-              />
-              {renderPopoverCard(activePin, true)}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Mobile Docked Card + Quick Pin Switcher (< 640px) */}
-      <div className="sm:hidden mt-3 space-y-2.5">
-        <div className="flex items-center justify-center gap-1.5">
-          {resolvedPins.map((pin) => {
-            const isSelected = pin.id === activePin.id;
-            return (
-              <button
-                key={pin.id}
-                type="button"
-                onClick={() => {
-                  setActivePinId(pin.id);
-                  setPopoverOpen(true);
+        {/* Floating White Popover Card (Desktop) */}
+        {showDesktopPopover && (
+          <AnimatePresence>
+            {popoverOpen && activePin && activePin.visible && (
+              <motion.div
+                key={activePin.id}
+                initial={{ opacity: 0, scale: 0.94, y: 4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                style={{
+                  transformOrigin:
+                    activePin.popoverSide === 'right' ? 'left center' : 'right center',
+                  top: `${Math.min(Math.max(activePin.yBox, 26), 70)}%`,
+                  ...(activePin.popoverSide === 'right'
+                    ? { left: `calc(${activePin.xBox}% + 26px)` }
+                    : { right: `calc(${100 - activePin.xBox}% + 26px)` }),
                 }}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#4A3A0B] text-[#F7F1E5]'
-                    : 'bg-white text-[#4A3A0B] border border-[#E8E0D5]'
-                }`}
+                className={`${desktopPopoverVisibility} absolute -translate-y-1/2 z-30 w-[264px] sm:w-[280px] bg-white rounded-[18px] p-3.5 shadow-[0_16px_40px_rgba(44,32,8,0.16)] border border-[#EAE2D6]`}
               >
-                {pin.shortLabel}
-              </button>
-            );
-          })}
-        </div>
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-1/2 -translate-y-1/2 w-3 h-3 bg-white rotate-45 border-[#EAE2D6] ${
+                    activePin.popoverSide === 'right'
+                      ? '-left-1.5 border-l border-b'
+                      : '-right-1.5 border-r border-t'
+                  }`}
+                />
+                {renderPopoverCard(activePin, true)}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
 
-        <div className="bg-white rounded-[18px] p-3.5 shadow-[0_8px_24px_rgba(74,58,11,0.06)] border border-[#EAE2D6]">
-          {renderPopoverCard(activePin, false)}
-        </div>
+        {/* Minimalist Carousel Arrows when multiple published looks exist */}
+        {availableLooks.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() => goToLook(safeLookIndex - 1)}
+              aria-label="Предыдущий образ"
+              className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-[#4A3A0B] border border-[#E6DDD0] shadow-sm items-center justify-center transition-all cursor-pointer active:scale-95"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => goToLook(safeLookIndex + 1)}
+              aria-label="Следующий образ"
+              className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/90 hover:bg-white text-[#4A3A0B] border border-[#E6DDD0] shadow-sm items-center justify-center transition-all cursor-pointer active:scale-95"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </>
+        )}
       </div>
+
+      {/* Look Pagination Dots & Mobile Controls when > 1 look */}
+      {availableLooks.length > 1 && (
+        <div className="mt-3 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => goToLook(safeLookIndex - 1)}
+            aria-label="Предыдущий образ (мобильный)"
+            className="sm:hidden w-8 h-8 rounded-full bg-white border border-[#E6DDD0] text-[#4A3A0B] flex items-center justify-center cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Выбор образа">
+            {availableLooks.map((item, idx) => {
+              const selected = idx === safeLookIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-label={`Образ: ${item.title}`}
+                  onClick={() => goToLook(idx)}
+                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                    selected ? 'w-6 bg-[#4A3A0B]' : 'w-2 bg-[#D8CBB9] hover:bg-[#C88B80]'
+                  }`}
+                />
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => goToLook(safeLookIndex + 1)}
+            aria-label="Следующий образ (мобильный)"
+            className="sm:hidden w-8 h-8 rounded-full bg-white border border-[#E6DDD0] text-[#4A3A0B] flex items-center justify-center cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Docked Card + Quick Pin Switcher */}
+      {activePin && (
+        <div className={`${mobileDockVisibility} mt-3 space-y-2.5`}>
+          <div className="flex items-center justify-center flex-wrap gap-1.5">
+            {resolvedPins.map((pin) => {
+              const isSelected = pin.id === activePin.id;
+              return (
+                <button
+                  key={pin.id}
+                  type="button"
+                  onClick={() => {
+                    setActivePinId(pin.id);
+                    setPopoverOpen(true);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#4A3A0B] text-[#F7F1E5]'
+                      : 'bg-white text-[#4A3A0B] border border-[#E8E0D5]'
+                  }`}
+                >
+                  {pin.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="bg-white rounded-[18px] p-3.5 shadow-[0_8px_24px_rgba(74,58,11,0.06)] border border-[#EAE2D6]">
+            {renderPopoverCard(activePin, false)}
+          </div>
+        </div>
+      )}
     </section>
   );
 };

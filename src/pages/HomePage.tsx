@@ -1,4 +1,5 @@
 import type { ProductCollection } from '../lib/collections';
+import type { ShopLook } from '../lib/shopLooks';
 import { LEGACY_AGES, ageBandsOverlap, productAgeBands } from '../lib/catalogOptions';
 import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -10,7 +11,10 @@ import { ChevronLeft, ChevronRight, ArrowRight, ShieldCheck, Heart, Truck, Refre
 
 interface HomePageProps {
   products: Product[];
+  allProducts?: Product[];
   collections: ProductCollection[];
+  looks?: ShopLook[];
+  allowOfflineLooks?: boolean;
   onNavigateToCatalog: (category?: ProductCategory) => void;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
@@ -70,7 +74,10 @@ function CollectionCarousel({ title, children }: React.PropsWithChildren<{ title
 
 export const HomePage: React.FC<HomePageProps> = ({
   products,
+  allProducts,
   collections,
+  looks,
+  allowOfflineLooks = false,
   onNavigateToCatalog,
   onOpenQuickView,
   onAddToCart,
@@ -87,7 +94,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     <div className="pb-16 sm:pb-20">
       {/* 1. Interactive Shop the Look Hero */}
       <ShopTheLook
-        products={products}
+        products={allProducts ?? products}
+        looks={looks}
+        allowOfflineFallback={allowOfflineLooks}
         onAddToCart={onAddToCart}
         onSelectProduct={onSelectProduct}
       />

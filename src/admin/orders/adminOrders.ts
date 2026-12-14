@@ -1,3 +1,4 @@
+import { describeAdminError } from '../../lib/adminErrors';
 import { supabase } from '../../lib/supabase';
 
 export type OrderStatus = 'pending' | 'confirmed' | 'packing' | 'shipped' | 'delivered' | 'cancelled';
@@ -89,7 +90,15 @@ export async function fetchAdminOrders(): Promise<AdminOrder[]> {
     .select('id, customer_id, full_name, phone, email, city, address, delivery_method, payment_method, comment, promo_code, privacy_policy_version, privacy_accepted_at, subtotal, discount_amount, delivery_amount, total_amount, status, created_at')
     .order('created_at', { ascending: false });
 
-  if (error) throw error;
+  if (error) {
+    throw new Error(
+      describeAdminError(error, 'Не удалось загрузить заказы.', {
+        permissionMessage:
+          'Недостаточно прав для просмотра заказов. Проверьте admin_users и RLS-политики таблиц orders и order_items.',
+        missingTableMessage: 'Таблица заказов не найдена в базе. Проверьте миграции проекта.',
+      }),
+    );
+  }
   return (data ?? []).map((row) => normalizeOrder(row as Record<string, unknown>));
 }
 
@@ -100,7 +109,14 @@ export async function fetchAdminOrderItems(orderId: string): Promise<AdminOrderI
     .eq('order_id', orderId)
     .order('id', { ascending: true });
 
-  if (error) throw error;
+  if (error) {
+    throw new Error(
+      describeAdminError(error, 'Не удалось загрузить товары заказа.', {
+        permissionMessage:
+          'Недостаточно прав для просмотра состава заказа. Проверьте RLS-политики order_items.',
+      }),
+    );
+  }
   return (data ?? []) as AdminOrderItem[];
 }
 
@@ -120,11 +136,19 @@ export async function updateAdminOrderStatus(orderId: string, status: OrderStatu
     .select('id')
     .maybeSingle();
 
-  if (error) throw new Error(error.message);
+  if (error) {
+    throw new Error(
+      describeAdminError(error, 'Не удалось изменить статус заказа.', {
+        permissionMessage:
+          'Недостаточно прав для изменения статуса заказа. Проверьте admin_users и RLS-политику orders.',
+        missingColumnMessage: 'Схема заказов устарела. Проверьте применённые SQL-миграции.',
+      }),
+    );
+  }
 
   if (!data) {
     throw new Error(
-      'Статус не обновлён. Возможно, заказ уже изменился. Обновите список и попробуйте снова.'
+      'Статус не обновлён: заказ уже изменился или его удалили. Обновите список и проверьте статус заново.',
     );
   }
 }

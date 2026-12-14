@@ -12,6 +12,7 @@ import {
   Search,
   ArrowRight,
   X,
+  Sparkles,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { navigate } from './navigation';
@@ -19,6 +20,7 @@ import { navigate } from './navigation';
 export type AdminPath =
   | '/admin'
   | '/admin/products'
+  | '/admin/looks'
   | '/admin/orders'
   | '/admin/promo-codes'
   | '/admin/reviews';
@@ -43,6 +45,7 @@ const NAV_ITEMS: {
   { path: '/admin', label: 'Обзор', mobileLabel: 'Обзор', keywords: 'дашборд статистика выручка сводка', icon: LayoutDashboard },
   { path: '/admin/orders', label: 'Заказы', mobileLabel: 'Заказы', keywords: 'доставка канбан клиенты whatsapp накладная', icon: ShoppingBag },
   { path: '/admin/products', label: 'Товары', mobileLabel: 'Товары', keywords: 'каталог модели остатки коллекции витрина', icon: Package },
+  { path: '/admin/looks', label: 'Образы', mobileLabel: 'Образы', keywords: 'собери образ точки фото лукбук главная', icon: Sparkles },
   { path: '/admin/promo-codes', label: 'Промокоды', mobileLabel: 'Промо', keywords: 'скидки купоны акции', icon: Tag },
   { path: '/admin/reviews', label: 'Отзывы', mobileLabel: 'Отзывы', keywords: 'модерация оценки покупатели', icon: Star },
 ];
@@ -268,7 +271,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E6DDD0] px-2 pt-1.5 pb-safe"
         aria-label="Разделы админки (мобильная навигация)"
       >
-        <div className="grid grid-cols-5 gap-1 pb-1.5">
+        <div className="grid grid-cols-6 gap-1 pb-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activePath === item.path;

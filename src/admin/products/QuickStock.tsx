@@ -10,12 +10,15 @@ export const QuickStock: FC<{
 }> = ({ productId, productName, onClose, onSaved }) => {
   const [variants, setVariants] = useState<AdminVariantRow[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [values, setValues] = useState<Record<number, string>>({});
   const panel = useRef<HTMLElement>(null);
 
   const load = useCallback(async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -24,6 +27,7 @@ export const QuickStock: FC<{
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить варианты.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }, [productId]);
@@ -34,6 +38,8 @@ export const QuickStock: FC<{
   }, [load]);
 
   async function save(variant: AdminVariantRow, stock: number) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError('');
     setMessage('');
@@ -47,6 +53,7 @@ export const QuickStock: FC<{
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сохранить остаток.');
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }

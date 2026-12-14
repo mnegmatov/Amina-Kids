@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { AlertCircle, CheckCircle2, Star, Check, X, Trash2, MessageSquare } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -48,6 +48,8 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const actioningRef = useRef(false);
+  const deletingRef = useRef(false);
 
   const loadReviews = useCallback(async () => {
     setLoading(true);
@@ -73,6 +75,8 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
   }, [successMessage]);
 
   const handleSetStatus = async (review: AdminReview, status: ReviewStatus) => {
+    if (actioningRef.current || deletingRef.current) return;
+    actioningRef.current = true;
     setActioningId(review.id);
     try {
       await setReviewStatus(review.id, status);
@@ -82,12 +86,14 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
       console.error('Failed to update review status:', err);
       setError(err instanceof AdminReviewsError ? err.message : 'Не удалось изменить статус отзыва.');
     } finally {
+      actioningRef.current = false;
       setActioningId(null);
     }
   };
 
   const confirmDelete = async () => {
-    if (!pendingDeleteId) return;
+    if (!pendingDeleteId || deletingRef.current || actioningRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await deleteAdminReview(pendingDeleteId);
@@ -99,6 +105,7 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
       setError(err instanceof AdminReviewsError ? err.message : 'Не удалось удалить отзыв.');
       setPendingDeleteId(null);
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };
@@ -225,7 +232,7 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
                     {review.status !== 'approved' && (
                       <button
                         onClick={() => handleSetStatus(review, 'approved')}
-                        disabled={actioningId === review.id}
+                        disabled={actioningId !== null || deleting}
                         className="flex-1 sm:flex-none min-h-[40px] px-4 py-2 rounded-full bg-[#E8F5F0] text-[#2F7A43] text-xs font-semibold hover:bg-[#DCF0E7] transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer border border-[#CBE7DB]"
                       >
                         <Check className="w-3.5 h-3.5" /> <span>Одобрить</span>
@@ -234,13 +241,14 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
                     {review.status !== 'rejected' && (
                       <button
                         onClick={() => handleSetStatus(review, 'rejected')}
-                        disabled={actioningId === review.id}
+                        disabled={actioningId !== null || deleting}
                         className="flex-1 sm:flex-none min-h-[40px] px-4 py-2 rounded-full bg-[#FCE9E7] text-[#A14D46] text-xs font-semibold hover:bg-[#F7D7D4] transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer border border-[#E8D1CD]"
                       >
                         <X className="w-3.5 h-3.5" /> <span>Отклонить</span>
                       </button>
                     )}
                     <button
+                      disabled={actioningId !== null || deleting}
                       onClick={() => setPendingDeleteId(review.id)}
                       className="min-h-[40px] min-w-[40px] p-2 text-[#7A695D] hover:text-[#A14D46] hover:bg-[#FCE9E7] rounded-full transition-colors cursor-pointer flex items-center justify-center shrink-0"
                       title="Удалить"

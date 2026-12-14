@@ -43,6 +43,105 @@ export async function uploadProductImage(file: File, productId: string): Promise
   return data.publicUrl;
 }
 
+const PUBLIC_OBJECT_PREFIX = `/storage/v1/object/public/${PRODUCT_IMAGES_BUCKET}/`;
+
+export function extractProductImagePath(publicUrl: string | null | undefined): string | null {
+  if (!publicUrl) return null;
+  const idx = publicUrl.indexOf(PUBLIC_OBJECT_PREFIX);
+  if (idx === -1) return null;
+  const raw = publicUrl.slice(idx + PUBLIC_OBJECT_PREFIX.length).split('?')[0];
+  try {
+    const decoded = decodeURIComponent(raw).replace(/^\/+/, '');
+    return decoded || null;
+  } catch {
+    return raw || null;
+  }
+}
+
+/**
+ * Deletes a file from the product-images bucket ONLY after asking the database
+ * whether any product, color gallery, collection, or shop look still references it.
+ */
+export async function deleteUnusedProductImage(publicUrl: string | null | undefined): Promise<boolean> {
+  const path = extractProductImagePath(publicUrl);
+  if (!path || !publicUrl) return false;
+
+  const { data: unused, error: checkError } = await supabase.rpc('is_storage_image_unused', {
+    p_url: publicUrl,
+  });
+  if (checkError || unused !== true) {
+    return false;
+  }
+
+  const { error: removeError } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+  return !removeError;
+}
+
+/** Collects every photo URL stored on an admin product (common + color galleries). */
+export function collectProductPhotoUrls(product: {
+  images?: unknown;
+  catalog_details?: { galleries?: { images?: unknown }[] } | null;
+} | null | undefined): string[] {
+  if (!product) return [];
+  const urls: string[] = [];
+  if (Array.isArray(product.images)) {
+    for (const url of product.images) {
+      if (typeof url === 'string' && url.trim()) urls.push(url.trim());
+    }
+  }
+  const galleries = product.catalog_details?.galleries ?? [];
+  for (const gallery of galleries) {
+    if (!Array.isArray(gallery?.images)) continue;
+    for (const url of gallery.images) {
+      if (typeof url === 'string' && url.trim()) urls.push(url.trim());
+    }
+  }
+  return [...new Set(urls)];
+}
+
+/**
+ * Deletes a list of public image URLs only when the database confirms no
+ * product, color gallery, collection cover, or shop look still references
+ * them. Never throws: cleanup failures must not hide a successful save.
+ */
+export async function deleteUnusedProductImages(urls: Array<string | null | undefined>): Promise<void> {
+  const unique = [...new Set(urls.map((url) => (url ?? '').trim()).filter(Boolean))];
+  for (const url of unique) {
+    try {
+      await deleteUnusedProductImage(url);
+    } catch {
+      /* best-effort cleanup */
+    }
+  }
+}
+
+/**
+ * Force-removes a newly uploaded temporary object when its parent DB write fails
+ * before any row ever referenced that URL.
+ */
+export async function removeOrphanUploadedImage(publicUrl: string | null | undefined): Promise<void> {
+  const path = extractProductImagePath(publicUrl);
+  if (!path) return;
+  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+}
+
+export async function readImageDimensions(file: File): Promise<{ width: number; height: number } | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      return { width: img.naturalWidth, height: img.naturalHeight };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export const PRODUCT_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif';
 const PHOTO_MAX = 5 * 1024 * 1024;
 

@@ -14,6 +14,7 @@ import { PRODUCTS } from './data/products';
 import { isSupabaseConfigured } from './lib/supabase';
 import { fetchProductsFromSupabase } from './lib/products';
 import { fetchProductCollections, type ProductCollection } from './lib/collections';
+import { fetchPublishedShopLooks, type ShopLook } from './lib/shopLooks';
 import { validatePromoCode, type PromoDiscount } from './lib/promoCodes';
 import { fetchPrivacyPolicy, type PrivacyPolicy } from './lib/privacyPolicy';
 import { PrivacyPage } from './pages/PrivacyPage';
@@ -48,6 +49,7 @@ export default function App() {
   // used for local demo mode only.
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<ProductCollection[]>([]);
+  const [shopLooks, setShopLooks] = useState<ShopLook[]>([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [productsLoading, setProductsLoading] = useState(true);
@@ -102,6 +104,11 @@ export default function App() {
         if (!cancelled) setCollections(rows);
       }).catch(() => {
         if (!cancelled) addToast('Не удалось загрузить коллекции', 'Попробуйте обновить страницу позже.', 'info');
+      });
+      fetchPublishedShopLooks().then((rows) => {
+        if (!cancelled) setShopLooks(rows);
+      }).catch((err) => {
+        console.error('Failed to load shop looks:', err);
       });
     }
 
@@ -534,6 +541,9 @@ export default function App() {
           <HomePage
             collections={collections}
             products={products.filter((product) => product.showOnHome !== false)}
+            allProducts={products}
+            looks={shopLooks}
+            allowOfflineLooks={!isSupabaseConfigured}
             onNavigateToCatalog={(category) =>
               handleNavigate('catalog', category)
             }
