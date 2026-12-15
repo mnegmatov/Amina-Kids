@@ -1,6 +1,8 @@
 # Amina Kids на Netlify и Cloudflare Workers
 
-Оба хостинга собирают один репозиторий. Netlify публикует `dist` и использует правила из `public/_redirects`. Workers публикует `dist-cloudflare`, где сборка удаляет `_redirects`, а Wrangler обслуживает прямые ссылки через SPA fallback. В обе сборки входит `public/_headers` с CSP. Checkout на обоих хостингах отправляет POST на `/api/create-order`.
+Основной канонический домен проекта — `https://aminakids.netlify.app` (Netlify). На него указывают canonical/OG/JSON-LD, `public/robots.txt`, `public/sitemap.xml` и значение `VITE_SITE_URL` по умолчанию. На обоих хостингах задайте `VITE_SITE_URL=https://aminakids.netlify.app`, чтобы Cloudflare Workers оставался рабочим вторым хостингом с теми же SEO-сигналами; при смене основного домена обновите это значение, `public/robots.txt`, `public/sitemap.xml` и статические метаданные в `index.html` одновременно.
+
+Оба хостинга собирают один репозиторий. Netlify публикует `dist` и использует правила из `public/_redirects`. Workers публикует `dist-cloudflare`, где сборка удаляет `_redirects`, а Wrangler обслуживает прямые ссылки через SPA fallback. В обе сборки входит `public/_headers` с CSP; Cloudflare Worker дополнительно выставляет CSP и security-заголовки в коде для ответов, создаваемых Worker. Checkout на обоих хостингах отправляет POST на `/api/create-order`.
 
 ## Cloudflare Workers Builds
 
@@ -22,6 +24,7 @@
 | `VITE_SUPABASE_URL` | Cloudflare Build / Netlify Builds | URL нужного проекта Supabase |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Cloudflare Build / Netlify Builds | Publishable key того же проекта |
 | `VITE_TURNSTILE_SITE_KEY` | Cloudflare Build / Netlify Builds | Публичный ключ виджета для соответствующей среды |
+| `VITE_SITE_URL` | Cloudflare Build / Netlify Builds | Публичный канонический URL сайта для canonical, Open Graph и JSON-LD. Основной домен — `https://aminakids.netlify.app`; задайте это значение для обоих хостингов. |
 | `SUPABASE_URL` | Worker runtime / Netlify Functions | Тот же URL, что в `VITE_SUPABASE_URL` |
 | `TURNSTILE_HOSTNAMES` | Worker runtime / Netlify Functions | Разрешённые имена хостов через запятую, без схемы, порта или пути |
 | `SUPABASE_SERVICE_ROLE_KEY` | Worker secret / Netlify Functions secret | Service role key соответствующего проекта |

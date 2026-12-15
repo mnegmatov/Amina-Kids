@@ -1,10 +1,12 @@
 import { imagesForColor } from '../lib/catalogOptions';
+import { imageAttributes } from '../lib/images';
 import { getPromoDiscount, type PromoDiscount } from '../lib/promoCodes';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CartItem } from '../types';
 import { X, ShoppingBag, Trash2, ArrowRight, Tag, Truck, AlertTriangle } from 'lucide-react';
 import { formatPrice, formatOrderAmount } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion, useMotionValue, useTransform, animate } from 'motion/react';
 import { checkCartStock, maxPurchasableQty, MAX_CART_QUANTITY, StockStatus } from '../lib/stockCheck';
 
@@ -35,6 +37,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [promoError, setPromoError] = useState('');
   const [promoSuccess, setPromoSuccess] = useState('');
   const [promoChecking, setPromoChecking] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   // --- Stock validation state ---
   const [stockStatuses, setStockStatuses] = useState<StockStatus[]>([]);
@@ -67,18 +70,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     };
   }, [isOpen, cartItems]);
 
-  // Keyboard escape listener
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   /** Lookup helper: returns StockStatus for a given cart item, or undefined. */
   const getStockFor = (cartItemId: string): StockStatus | undefined =>
     stockStatuses.find((s) => s.cartItemId === cartItemId);
@@ -94,6 +85,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   };
 
   useBodyScrollLock(isOpen);
+  useFocusTrap(isOpen, dialogRef, onClose);
+
+  useEffect(() => {
+    if (!isOpen || cartItems.length === 0) {
+      setPromoError('');
+      setPromoSuccess('');
+    }
+    if (cartItems.length === 0) setPromoInput('');
+  }, [isOpen, cartItems.length]);
 
   const dragX = useMotionValue(0);
   const backdropOpacity = useTransform(dragX, [0, 280], [1, 0.15]);
@@ -107,6 +107,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const FREE_SHIPPING_THRESHOLD = 5000;
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const discountAmount = getPromoDiscount(subtotal, promoDiscount);
+  const minimumNotMet = Boolean(promoDiscount && subtotal < promoDiscount.minimumSubtotal);
+  const showPromoSuccess = Boolean(promoSuccess) && (discountAmount > 0 || promoSuccess.includes('Индивидуальный'));
   const total = subtotal - discountAmount;
   const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - total);
   const progressPercent = Math.min(100, Math.round((total / FREE_SHIPPING_THRESHOLD) * 100));
@@ -148,6 +150,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
       <div className="fixed inset-y-0 right-0 max-w-full flex">
         <motion.div
+          ref={dialogRef}
           style={{ x: dragX }}
           drag="x"
           dragDirectionLock
@@ -262,11 +265,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   >
                   <img
                     src={imagesForColor(item.product, item.selectedColor)[0] ?? "/logo-bear.png"}
+                    {...imageAttributes(imagesForColor(item.product, item.selectedColor)[0])}
+                    sizes="96px"
                     alt={item.product.name}
                     className={`w-18 h-18 sm:w-20 sm:h-20 object-cover rounded-xl bg-white shrink-0 border border-[#E8E0D5] ${
                       stock?.isOutOfStock ? 'opacity-50 grayscale' : ''
                     }`}
                     loading="lazy"
+                    decoding="async"
                   />
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
@@ -374,7 +380,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 {promoError && (
                   <p className="text-[11px] text-red-600 font-medium pl-1 animate-fade-in">{promoError}</p>
                 )}
-                {promoSuccess && (
+                {minimumNotMet && (
+                  <p className="text-[11px] text-amber-700 font-medium pl-1">
+                    {promoDiscount?.minimumSubtotal ? `Промокод действует при сумме товаров от ${formatOrderAmount(promoDiscount.minimumSubtotal)} сомони.` : 'Промокод не применяется к текущей сумме заказа.'}
+                  </p>
+                )}
+                {showPromoSuccess && !minimumNotMet && (
                   <p className="text-[11px] text-emerald-600 font-medium pl-1 animate-fade-in">{promoSuccess}</p>
                 )}
               </form>

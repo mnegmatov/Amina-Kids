@@ -81,7 +81,6 @@ revoke all on public.shop_looks from public, anon, authenticated;
 revoke all on public.shop_look_pins from public, anon, authenticated;
 
 grant select on public.shop_looks to anon, authenticated;
-grant update (is_published, is_active, updated_at) on public.shop_looks to authenticated;
 grant select on public.shop_look_pins to anon, authenticated;
 
 drop policy if exists "shop_looks_read_published" on public.shop_looks;
@@ -250,6 +249,37 @@ begin
     'removed_image_url', v_image_url
   );
 end $$;
+
+create or replace function public.set_admin_shop_look_published(p_id uuid, p_is_published boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not exists (select 1 from public.admin_users where user_id = auth.uid()) then
+    raise exception 'Недостаточно прав' using errcode = '42501';
+  end if;
+  if p_is_published is null then
+    raise exception 'Укажите статус публикации' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(673341, 1);
+
+  update public.shop_looks
+  set is_published = p_is_published,
+      is_active = case when p_is_published then is_active else false end,
+      updated_at = now()
+  where id = p_id;
+
+  if not found then
+    raise exception 'Образ не найден' using errcode = '22023';
+  end if;
+end $$;
+
+revoke all on function public.set_admin_shop_look_published(uuid, boolean)
+  from public, anon, authenticated, service_role;
+grant execute on function public.set_admin_shop_look_published(uuid, boolean) to authenticated;
 
 revoke all on function public.delete_admin_shop_look(uuid)
   from public, anon, authenticated, service_role;

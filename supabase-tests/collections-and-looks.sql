@@ -61,12 +61,20 @@ begin
     raise exception 'An unpublished look became active';
   exception when invalid_parameter_value then null;
   end;
-  update public.shop_looks set is_published = true where id = v_second_id;
+  perform public.set_admin_shop_look_published(v_second_id, true);
   perform public.set_active_shop_look(v_second_id);
   if (select id from public.shop_looks where is_active) is distinct from v_second_id then
     raise exception 'Switching active looks did not clear the previous active look';
   end if;
-  update public.shop_looks set is_published = false, is_active = false where id = v_second_id;
+  perform public.set_admin_shop_look_published(v_second_id, false);
+  if exists (select 1 from public.shop_looks where id = v_second_id and (is_published or is_active)) then
+    raise exception 'Unpublishing an active look did not deactivate it';
+  end if;
+  begin
+    update public.shop_looks set is_active = true where id = v_second_id;
+    raise exception 'Direct shop_looks update should be denied';
+  exception when insufficient_privilege then null;
+  end;
 
   perform public.delete_admin_shop_look(v_look_id);
   v_unused := public.is_storage_image_unused('https://test.supabase.co/storage/v1/object/public/product-images/looks/a.jpg');

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../../utils/format';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
 import { AdminShell } from '../AdminShell';
 import { OrderReviewInvite } from './OrderReviewInvite';
@@ -90,6 +91,8 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
   const [pendingCancel, setPendingCancel] = useState(false);
   const orderRequestRef = useRef(0);
   const statusSavingRef = useRef(false);
+  const orderDrawerRef = useRef<HTMLElement | null>(null);
+  const cancelDialogRef = useRef<HTMLDivElement>(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -149,6 +152,11 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
     setSelectedOrder(null);
     setPendingCancel(false);
   };
+
+  useFocusTrap(Boolean(selectedOrder) && !pendingCancel, orderDrawerRef, closeOrder);
+  useFocusTrap(Boolean(pendingCancel), cancelDialogRef, () => {
+    if (!statusSavingRef.current) setPendingCancel(false);
+  });
 
   const pendingCount = useMemo(() => orders.filter((order) => order.status === 'pending').length, [orders]);
 
@@ -517,6 +525,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
               onClick={closeOrder}
             />
             <motion.aside
+              ref={orderDrawerRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="order-drawer-title"
@@ -757,6 +766,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
             role="presentation"
           />
           <div
+            ref={cancelDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="cancel-order-dialog-title"

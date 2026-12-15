@@ -233,6 +233,15 @@ test.describe('real preview Supabase admin lifecycle', () => {
       expect(lookImageUrl).toContain('/storage/v1/object/public/product-images/');
       uploadedUrls.push(lookImageUrl);
 
+      // Hiding an active look must also clear its active state via the hardened RPC.
+      await lookCard.getByRole('button', { name: 'Скрыть' }).click();
+      await expect(page.getByText('Образ скрыт с витрины.')).toBeVisible({ timeout: 20_000 });
+      await expect(lookCard.getByRole('button', { name: 'Опубликовать' })).toBeVisible();
+      await lookCard.getByRole('button', { name: 'Опубликовать' }).click();
+      await expect(page.getByText('Образ опубликован.')).toBeVisible({ timeout: 20_000 });
+      await lookCard.getByRole('button', { name: 'Сделать активным' }).click();
+      await expect(page.getByText(/выбран активным/)).toBeVisible({ timeout: 20_000 });
+
       await page.goto('/');
       await expect(page.locator('#shop-the-look')).toContainText(lookTitle, { timeout: 20_000 });
       await expect(page.locator('[data-look-pin]').first()).toBeVisible({ timeout: 20_000 });

@@ -1,4 +1,5 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
+import { imageAttributes } from '../lib/images';
 import React, { useEffect, useState, useRef } from 'react';
 import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
@@ -30,7 +31,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onAddToCart,
   onToggleWishlist,
   isWishlisted,
-  onOpenSizeChart: _onOpenSizeChart,
+  onOpenSizeChart,
   onOpenQuickBuy,
   onNavigateToCatalog,
   onSelectProduct,
@@ -132,10 +133,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   // Reviews are loaded from Supabase (approved only — see lib/reviews.ts)
   const [reviewsList, setReviewsList] = useState<ProductReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState('');
+  const [reviewsRevision, setReviewsRevision] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setReviewsLoading(true);
+    setReviewsError('');
     setReviewsList([]);
     fetchApprovedReviews(product.id)
       .then((reviews) => {
@@ -143,7 +147,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       })
       .catch((err) => {
         console.error('Failed to load reviews:', err);
-        if (!cancelled) setReviewsList([]);
+        if (!cancelled) setReviewsError('Не удалось загрузить отзывы.');
       })
       .finally(() => {
         if (!cancelled) setReviewsLoading(false);
@@ -151,7 +155,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [product.id]);
+  }, [product.id, reviewsRevision]);
 
   const handleAddToCart = () => {
     if (!availableStock || quantity > availableStock) return;
@@ -169,7 +173,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       <div className="flex items-center gap-3 overflow-x-auto pb-1 no-scrollbar select-none">
         <button
           onClick={() => {
-            if (window.history.length > 1) {
+            const state = window.history.state as { page?: string } | null;
+            if (state?.page === 'product') {
               window.history.back();
             } else {
               onNavigateToCatalog();
@@ -206,9 +211,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             {activeImage ? (
             <img
               src={activeImage}
+              {...imageAttributes(activeImage)}
+              sizes="(max-width: 1024px) 92vw, 560px"
               alt={product.name}
               className={`w-full h-full transition-opacity duration-300 ${isCatalogIllustration(activeImage ?? '') ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
               loading="eager"
+              fetchPriority="high"
+              decoding="async"
             />
             ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[#7A695D]">Фото этого цвета пока нет</p>}
 
@@ -307,7 +316,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   }`}
                   aria-label={`Показать фото ${idx + 1}`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} {...imageAttributes(img)} sizes="96px" alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
                 </button>
               ))}
             </div>
@@ -342,9 +351,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </span>
               )}
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              В наличии
+            <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${availableStock > 0 && product.inStock ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-[#A14D46] bg-[#FCE9E7] border-[#E8D1CD]'}`}>
+              <span className={`w-2 h-2 rounded-full ${availableStock > 0 && product.inStock ? 'bg-emerald-500' : 'bg-[#A14D46]'}`} />
+              {availableStock > 0 && product.inStock ? 'В наличии' : 'Нет в наличии'}
             </span>
           </div>
 
@@ -382,6 +391,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-semibold text-[#4A3A0B]">
               <span>Размер</span>
+              <button
+                type="button"
+                onClick={onOpenSizeChart}
+                className="text-[11px] font-semibold text-[#A14D46] underline underline-offset-2 cursor-pointer"
+              >
+                Таблица размеров
+              </button>
             </div>
             <div className="flex flex-wrap gap-2">
               {choices.map(({ size: s, stock, age }) => {
@@ -583,6 +599,17 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       </div>
                     ))}
                   </div>
+                ) : reviewsError ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-[#A14D46]">
+                    <span>{reviewsError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setReviewsRevision((value) => value + 1)}
+                      className="font-semibold underline cursor-pointer"
+                    >
+                      Повторить
+                    </button>
+                  </div>
                 ) : reviewsList.length === 0 ? (
                   <p className="text-[#7A695D]">Отзывов пока нет. Будьте первым!</p>
                 ) : (
@@ -645,8 +672,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={activeImage ?? "/logo-bear.png"}
-                  alt=""
-                  className="w-11 h-11 rounded-xl object-cover border border-[#E8E0D5] shrink-0"
+                  {...imageAttributes(activeImage)}
+                  sizes="64px"
+                  alt={product.name}
+                  className="w-14 h-14 object-cover rounded-xl"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="min-w-0">
                   <h4 className="text-xs font-bold text-[#4A3A0B] truncate leading-tight">{product.name}</h4>

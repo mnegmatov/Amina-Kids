@@ -1,8 +1,10 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { CartItem } from '../types';
+import { MAX_CART_QUANTITY } from './limits';
+
+export { MAX_CART_QUANTITY };
 
 /** Matches the server-side quantity cap in `create_order_secure()`. */
-export const MAX_CART_QUANTITY = 100;
 
 /** Highest quantity a customer may request for a variant, given live stock. */
 export function maxPurchasableQty(availableQty: number): number {

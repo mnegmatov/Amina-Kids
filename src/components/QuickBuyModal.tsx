@@ -1,9 +1,11 @@
 import { imagesForColor } from '../lib/catalogOptions';
-import React, { useState, useEffect } from 'react';
+import { imageAttributes } from '../lib/images';
+import React, { useState, useEffect, useRef } from 'react';
 import { Product, ProductColor, CartItem } from '../types';
 import { X, CheckCircle2, Phone, User, MapPin, AlertCircle, Loader2 } from 'lucide-react';
 import { normalizePhoneNumber, formatOrderAmount } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { createOrder, OrderPrivacyChangedError, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
 import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from './PrivacyConsent';
@@ -60,19 +62,9 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
   const deliveryAmount = quote?.deliveryAmount ?? (subtotal >= 5000 ? 0 : 390);
   const totalPrice = quote?.totalAmount ?? Math.round((subtotal + deliveryAmount) * 100) / 100;
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   useBodyScrollLock(!!item);
-
-  // Keyboard escape listener
-  useEffect(() => {
-    if (!item) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [item, submitting, onClose]);
+  useFocusTrap(!!item, dialogRef, () => { if (!submitting && !submitted) onClose(); });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,6 +150,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
 
           {/* Modal Container */}
           <motion.div
+            ref={dialogRef}
             initial={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}
             animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
             exit={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}
@@ -183,9 +176,12 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
         <div className="flex gap-3 p-3 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] mb-5">
           <img
             src={imagesForColor(item.product, item.color)[0] ?? "/logo-bear.png"}
+            {...imageAttributes(imagesForColor(item.product, item.color)[0])}
+            sizes="96px"
             alt={item.product.name}
             className="w-16 h-16 object-cover rounded-xl shrink-0 bg-white border border-[#E8E0D5]"
             loading="lazy"
+            decoding="async"
           />
           <div className="flex-1 min-w-0">
             <h4 className="text-xs font-bold text-[#33261D] truncate">{item.product.name}</h4>
@@ -219,10 +215,11 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-[#33261D] mb-1">Ваше имя *</label>
+              <label htmlFor="quick-buy-name" className="block text-xs font-semibold text-[#33261D] mb-1">Ваше имя *</label>
               <div className="relative">
                 <User className="w-4 h-4 text-[#7A695D] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="quick-buy-name"
                   type="text"
                   required
                   autoComplete="name"
@@ -236,10 +233,11 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#33261D] mb-1">Номер телефона *</label>
+              <label htmlFor="quick-buy-phone" className="block text-xs font-semibold text-[#33261D] mb-1">Номер телефона *</label>
               <div className="relative">
                 <Phone className="w-4 h-4 text-[#7A695D] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="quick-buy-phone"
                   type="tel"
                   required
                   inputMode="tel"
@@ -254,10 +252,11 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#33261D] mb-1">Город или населённый пункт</label>
+              <label htmlFor="quick-buy-city" className="block text-xs font-semibold text-[#33261D] mb-1">Город или населённый пункт</label>
               <div className="relative">
                 <MapPin className="w-4 h-4 text-[#7A695D] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
+                  id="quick-buy-city"
                   type="text"
                   autoComplete="address-level2"
                   placeholder="Например, Куляб"

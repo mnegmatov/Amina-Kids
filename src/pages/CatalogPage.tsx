@@ -1,16 +1,19 @@
 import { AGE_OPTIONS, matchesCatalogVariant, type AgeBand } from '../lib/catalogOptions';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, ProductCategory, FilterState, ProductColor } from '../types';
 import type { ProductCollection } from '../lib/collections';
 import { ProductCard } from '../components/ProductCard';
+import { imageAttributes } from '../lib/images';
 import { SlidersHorizontal, X, RotateCcw, Search, LayoutGrid, Square, Check } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface CatalogPageProps {
   products: Product[];
   collections: ProductCollection[];
   initialCategory?: ProductCategory | 'all';
+  onCategoryChange?: (category: ProductCategory | 'all') => void;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
   onToggleWishlist: (product: Product) => void;
@@ -22,6 +25,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   products,
   collections,
   initialCategory = 'all',
+  onCategoryChange,
   onOpenQuickView,
   onAddToCart,
   onToggleWishlist,
@@ -32,8 +36,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const selectedCollection = collections.find((collection) => collection.id === collectionId);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [mobileGridCols, setMobileGridCols] = useState<1 | 2>(2);
+  const filterSheetRef = useRef<HTMLDivElement>(null);
 
   useBodyScrollLock(mobileFilterOpen);
+  useFocusTrap(mobileFilterOpen, filterSheetRef, () => setMobileFilterOpen(false));
 
   // Close mobile filter sheet on Escape key
   useEffect(() => {
@@ -58,6 +64,15 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     searchQuery: '',
     sortBy: 'popular',
   });
+
+  useEffect(() => {
+    setFilters((current) => current.category === initialCategory ? current : { ...current, category: initialCategory });
+  }, [initialCategory]);
+
+  const changeCategory = (category: ProductCategory | 'all') => {
+    setFilters((current) => ({ ...current, category }));
+    onCategoryChange?.(category);
+  };
 
   const toggleAge = (age: AgeBand) => setFilters((current) => ({
     ...current,
@@ -104,6 +119,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       searchQuery: '',
       sortBy: 'popular',
     });
+    onCategoryChange?.('all');
   };
 
   const toggleColorFilter = (colorHex: string) => {
@@ -171,7 +187,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
                 className="overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white text-left aria-pressed:ring-2 aria-pressed:ring-[#E2A69B]">
                 {collection.cover_url ? (
-                  <img src={collection.cover_url} alt="" loading="lazy" className="aspect-[3/2] w-full object-cover" />
+                  <img src={collection.cover_url} {...imageAttributes(collection.cover_url)} alt="" sizes="(max-width: 640px) 48vw, 240px" loading="lazy" decoding="async" className="aspect-[3/2] w-full object-cover" />
                 ) : (
                   <div className="aspect-[3/2] w-full bg-[#FAF6F0] border-b border-[#EFE7D8] flex flex-col items-center justify-center gap-1 text-[#C88B80]">
                     <span className="font-serif text-sm tracking-wider uppercase text-[#4A3A0B]/70">AMINA KIDS</span>
@@ -199,6 +215,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           <Search className="w-4 h-4 text-[#7A695D] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input
             type="search"
+            aria-label="Искать в каталоге"
             placeholder="Искать в каталоге..."
             value={filters.searchQuery}
             onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
@@ -250,7 +267,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 <li key={cat.id}>
                   <button
                     type="button"
-                    onClick={() => setFilters({ ...filters, category: cat.id as ProductCategory | 'all' })}
+                    onClick={() => changeCategory(cat.id as ProductCategory | 'all')}
                     className={`w-full flex justify-between items-center py-1.5 px-2 rounded-lg text-left transition-colors cursor-pointer ${
                       filters.category === cat.id
                         ? 'bg-[#F8EBE8] text-[#4A3A0B] font-bold'
@@ -337,6 +354,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
         {/* Catalog Content Area */}
         <div className="flex-1 space-y-4 sm:space-y-6 w-full">
+          <h2 className="sr-only">Товары каталога</h2>
           {/* Top Control Bar (Mobile Filters toggle & Sorting & Grid Density) */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 sm:p-3.5 rounded-2xl sm:rounded-3xl border border-[#E8E0D5]/80 shadow-[0_2px_10px_rgba(74,58,11,0.03)]">
             {/* Mobile Filter Trigger Button */}
@@ -413,7 +431,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     >
                       <span>{categoryLabels[filters.category] ?? filters.category}</span>
                       <button
-                        onClick={() => setFilters({ ...filters, category: 'all' })}
+                        onClick={() => changeCategory('all')}
                         className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:text-[#E2A69B] cursor-pointer"
                         aria-label="Удалить фильтр категории"
                       >
@@ -550,6 +568,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
             {/* Sheet Container */}
             <motion.div
+              ref={filterSheetRef}
               initial={{ transform: 'translateY(100%)' }}
               animate={{ transform: 'translateY(0%)' }}
               exit={{ transform: 'translateY(100%)' }}
@@ -593,7 +612,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     ].map((cat) => (
                       <button
                         key={cat.id}
-                        onClick={() => setFilters({ ...filters, category: cat.id as ProductCategory | 'all' })}
+                        onClick={() => changeCategory(cat.id as ProductCategory | 'all')}
                         className={`p-2.5 rounded-xl text-left font-semibold border transition-all cursor-pointer ${
                           filters.category === cat.id
                             ? 'bg-[#F8EBE8] border-[#E2A69B] text-[#4A3A0B] font-bold shadow-sm'

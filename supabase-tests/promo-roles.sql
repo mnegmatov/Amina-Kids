@@ -40,4 +40,27 @@ begin
   if not found then raise exception 'Admin cannot delete promo code'; end if;
 end;
 $$;
+-- Unknown and personal codes must have the same row shape for anonymous callers.
+insert into public.promo_codes (code, discount_percentage, assigned_phone)
+values ('QA-PERSONAL', 10, '992900000001');
+do $$
+declare
+  v_unknown record;
+  v_personal record;
+  v_wrong record;
+begin
+  select * into v_unknown from public.validate_promo_code('QA-MISSING', null);
+  select * into v_personal from public.validate_promo_code('QA-PERSONAL', null);
+  if v_unknown.is_valid is distinct from v_personal.is_valid
+     or v_unknown.needs_phone is distinct from v_personal.needs_phone then
+    raise exception 'Anonymous promo lookup exposes personal-code existence';
+  end if;
+  select * into v_unknown from public.validate_promo_code('QA-MISSING', '992900000002');
+  select * into v_wrong from public.validate_promo_code('QA-PERSONAL', '992900000002');
+  if v_unknown.is_valid is distinct from v_wrong.is_valid
+     or v_unknown.needs_phone is distinct from v_wrong.needs_phone then
+    raise exception 'Anonymous promo lookup exposes phone binding';
+  end if;
+end;
+$$;
 rollback;

@@ -80,6 +80,12 @@ describe('Netlify secure checkout boundary', () => {
   it('rejects non-POST and cross-origin requests before any upstream call', async () => {
     const get = await createOrderHandler(new Request('https://aminakids.netlify.app/api/create-order'), { ip: '192.0.2.1' });
     assert.equal(get.status, 405);
+    assert.equal(get.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(get.headers.get('x-frame-options'), 'DENY');
+    assert.equal(get.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.match(get.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+    assert.match(get.headers.get('strict-transport-security') ?? '', /includeSubDomains/);
+    assert.match(get.headers.get('content-security-policy') ?? '', /default-src 'none'/);
     const crossOrigin = await createOrderHandler(request({ turnstile_token: 'x' }, {
       headers: { origin: 'https://attacker.example', host: 'aminakids.netlify.app', 'content-type': 'application/json' },
     }), { ip: '192.0.2.1' });
@@ -157,6 +163,36 @@ describe('Netlify secure checkout boundary', () => {
       restore();
     }
   });
+
+  it('accepts only the explicit order RPC fields and rejects malformed payload values', async () => {
+    const restore = setConfig();
+    const oldFetch = globalThis.fetch;
+    const calls: Array<{ body: string }> = [];
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes('siteverify')) return Response.json({ success: true, hostname: 'aminakids.netlify.app', action: 'create_order' });
+      if (url.endsWith('/consume_order_rate_limit')) return Response.json(true);
+      calls.push({ body: String(init?.body ?? '') });
+      return Response.json([{ order_id: 'test-order-id' }]);
+    };
+    try {
+      const response = await createOrderHandler(request({
+        turnstile_token: 'valid', p_promo_code: 'TEST', extra_key: 'must-not-forward',
+        p_items: 'not-an-array',
+      }), { ip: '192.0.2.5' });
+      assert.equal(response.status, 400);
+      assert.equal(calls.length, 0);
+
+      const valid = await createOrderHandler(request({
+        turnstile_token: 'valid', p_promo_code: 'TEST', extra_key: 'must-not-forward',
+      }), { ip: '192.0.2.5' });
+      assert.equal(valid.status, 200);
+      assert.deepEqual(JSON.parse(calls[0].body), { p_promo_code: 'TEST' });
+    } finally {
+      globalThis.fetch = oldFetch;
+      restore();
+    }
+  });
 });
 
 describe('Cloudflare Workers checkout boundary', () => {
@@ -171,7 +207,17 @@ describe('Cloudflare Workers checkout boundary', () => {
       assert.equal(response.status, status);
       assert.match(response.headers.get('content-type') ?? '', /application\/json/);
     }
-    assert.equal(await (await worker.fetch(new Request('https://worker.example/admin'), env)).text(), 'SPA');
+    const spa = await worker.fetch(new Request('https://worker.example/admin'), env);
+    assert.equal(await spa.text(), 'SPA');
+    assert.match(spa.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+    assert.equal(spa.headers.get('x-frame-options'), 'DENY');
+    assert.equal(spa.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(spa.headers.get('strict-transport-security') ?? '', /max-age=31536000/);
+    const api = await worker.fetch(new Request('https://worker.example/api'), env);
+    assert.equal(api.status, 404);
+    assert.equal(api.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(api.headers.get('x-frame-options'), 'DENY');
+    assert.match(api.headers.get('content-security-policy') ?? '', /font-src 'self' data:/);
   });
 
   it('uses the Worker IP and bindings with the same database rate-limit key as Netlify', async (t) => {

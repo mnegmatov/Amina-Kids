@@ -5,6 +5,7 @@ import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Product, ProductCategory, ProductColor } from '../types';
 import { CATEGORIES_INFO } from '../data/products';
+import { imageAttributes } from '../lib/images';
 import { ProductCard } from '../components/ProductCard';
 import { ShopTheLook } from '../components/ShopTheLook';
 import { ChevronLeft, ChevronRight, ArrowRight, ShieldCheck, Heart, Truck, RefreshCw } from 'lucide-react';
@@ -103,6 +104,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* 2. Tactile Age & Height Capsule Selector + 4-Card Showcase */}
       <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-7 sm:mt-9">
+        <h2 className="sr-only">Популярные модели AMINA KIDS</h2>
         <div className="flex justify-center mb-6 sm:mb-7">
           <div
             className="inline-flex items-center gap-1 p-1 bg-[#F2E9DB]/90 rounded-full border border-[#E6DDD0] shadow-2xs overflow-x-auto max-w-full no-scrollbar"
@@ -219,34 +221,30 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
           {CATEGORIES_INFO.map((cat) => (
-            <div
+            <button
               key={cat.id}
+              type="button"
               onClick={() => onNavigateToCatalog(cat.id as ProductCategory)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onNavigateToCatalog(cat.id as ProductCategory);
-                }
-              }}
-              className="group relative aspect-[4/5] rounded-[22px] overflow-hidden cursor-pointer border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.03)] hover:shadow-[0_14px_28px_rgba(74,58,11,0.09)] transition-all duration-200 active:scale-[0.985] select-none bg-[#EFE7D8]"
+              className="group relative block w-full aspect-[4/5] rounded-[22px] overflow-hidden cursor-pointer border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.03)] hover:shadow-[0_14px_28px_rgba(74,58,11,0.09)] transition-all duration-200 active:scale-[0.985] select-none bg-[#EFE7D8] text-left"
             >
               <img
                 src={cat.image}
-                alt={cat.title}
+                {...imageAttributes(cat.image)}
+                alt=""
                 className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
+                sizes="(max-width: 640px) 48vw, 220px"
                 loading="lazy"
+                decoding="async"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#2C2008]/75 via-[#2C2008]/15 to-transparent flex flex-col justify-end p-3.5 sm:p-4 text-white">
-                <h3 className="text-base sm:text-lg font-serif font-normal leading-tight">
+              <span className="absolute inset-0 bg-gradient-to-t from-[#2C2008]/75 via-[#2C2008]/15 to-transparent flex flex-col justify-end p-3.5 sm:p-4 text-white">
+                <span className="block text-base sm:text-lg font-serif font-normal leading-tight">
                   {cat.title}
-                </h3>
-                <p className="text-[11px] text-white/80 line-clamp-1 mt-0.5 hidden sm:block">
+                </span>
+                <span className="block text-[11px] text-white/80 line-clamp-1 mt-0.5 hidden sm:block">
                   {cat.subtitle}
-                </p>
-              </div>
-            </div>
+                </span>
+              </span>
+            </button>
           ))}
         </div>
       </section>

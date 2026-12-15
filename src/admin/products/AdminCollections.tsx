@@ -13,6 +13,7 @@ import {
   uploadProductImage,
 } from './productImages';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
 
 const fieldClass =
   'w-full rounded-2xl border border-[#E6DDD0] bg-[#FAF6F0]/60 px-3.5 py-2.5 text-sm text-[#4A3A0B] outline-none focus:border-[#E2A69B] focus:bg-white transition-colors';
@@ -40,12 +41,16 @@ export function AdminCollections({
   const [deleting, setDeleting] = useState(false);
   const savingRef = useRef(false);
   const deletingRef = useRef(false);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const current = collections.find((collection) => collection.id === id);
 
   useBodyScrollLock(confirmDeleteOpen);
+  useFocusTrap(confirmDeleteOpen, deleteDialogRef, () => {
+    if (!deleting) setConfirmDeleteOpen(false);
+  });
 
   useEffect(() => {
     if (!file) {
@@ -485,6 +490,7 @@ export function AdminCollections({
             role="presentation"
           />
           <div
+            ref={deleteDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-collection-dialog-title"

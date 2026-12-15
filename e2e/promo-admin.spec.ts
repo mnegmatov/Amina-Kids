@@ -390,7 +390,7 @@ test('storefront separates home, catalog and collection placements', async ({ pa
       ? [{ id: 'qa-collection', name: 'Летняя подборка', cover_url: '/catalog/look-main.jpg' }]
       : [] });
   });
-  const card = (name: string) => page.getByRole('button', { name: new RegExp('Товар: ' + name) });
+  const card = (name: string) => page.getByRole('article', { name: new RegExp('Товар: ' + name) });
   await page.goto('/');
   await expect(card('Только главная')).toBeVisible();
   await expect(card('Только подборка')).toHaveCount(0);
@@ -458,7 +458,7 @@ test('color galleries, SKU stock and multi-age filtering work together on the st
   }
   await expect(page.getByRole('button', { name: '12–14 лет', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /Показать/ }).last().click();
-  await expect(page.getByRole('button', { name: /Товар: Платье с вариантами/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /Товар: Платье с вариантами/ })).toBeVisible();
 
   const before = catalogReads;
   await page.evaluate(() => {
@@ -512,11 +512,11 @@ test('catalog sorts by the server rating and shows matching rating in product de
   });
   await page.goto('/?page=catalog');
   await page.locator('select').filter({ has: page.getByRole('option', { name: 'По рейтингу' }) }).selectOption('rating');
-  await expect(page.getByRole('button', { name: /^Товар:/ }).first()).toHaveAccessibleName(/Платье с оценкой пять/);
-  const productCard = page.getByRole('button', { name: /Товар: Платье с оценкой пять/ });
+  await expect(page.getByRole('article', { name: /^Товар:/ }).first()).toHaveAccessibleName(/Платье с оценкой пять/);
+  const productCard = page.getByRole('article', { name: /Товар: Платье с оценкой пять/ });
   await expect(productCard.getByText('Рейтинг 5,0 из 5. Количество оценок: 2.')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /Товар: Платье без оценок/ }).getByText(/Рейтинг/)).toHaveCount(0);
-  await productCard.click();
+  await expect(page.getByRole('article', { name: /Товар: Платье без оценок/ }).getByText(/Рейтинг/)).toHaveCount(0);
+  await productCard.getByRole('button', { name: /Открыть товар/ }).click();
   await expect(page.getByRole('heading', { name: 'Платье с оценкой пять', level: 1 })).toBeVisible();
   await expect(page.getByText('Рейтинг 5,0 из 5. Количество оценок: 2.')).toHaveCount(1);
 });
@@ -546,7 +546,7 @@ test('catalog color choice never shows a different gallery and filters match a s
     }] : [] });
   });
   await page.goto('/?page=catalog');
-  const card = page.getByRole('button', { name: /Товар: Модель с галереями/ });
+  const card = page.getByRole('article', { name: /Товар: Модель с галереями/ });
   const image = card.getByRole('img', { name: product.name });
   await expect(image).toHaveAttribute('src', '/catalog/blue.jpg');
   await card.getByRole('button', { name: 'Выбрать цвет: Жёлтый', exact: true }).click();
@@ -558,5 +558,5 @@ test('catalog color choice never shows a different gallery and filters match a s
   await page.getByRole('button', { name: 'Жёлтый', exact: true }).filter({ visible: true }).click();
   await expect(card).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByRole('region', { name: 'Наша карусель' }).getByRole('button', { name: /Товар: Модель с галереями/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Наша карусель' }).getByRole('article', { name: /Товар: Модель с галереями/ })).toBeVisible();
 });

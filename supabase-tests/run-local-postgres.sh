@@ -21,4 +21,5 @@ sed '/^create extension if not exists /d' supabase-checkout-retries-and-total.sq
   -f supabase-purchase-ratings.sql -f supabase-tests/purchase-ratings.sql -f supabase-home-collection-carousel.sql \
   -f supabase-admin-history.sql -f supabase-tests/admin-history.sql \
   -f supabase-collections-management.sql -f supabase-shop-looks.sql -f supabase-admin-delete-hardening.sql -f supabase-tests/collections-and-looks.sql -f supabase-tests/admin-delete-hardening.sql \
-  -f supabase-tests/promo-roles.sql -f supabase-checkout-lockdown.sql -f supabase-tests/lockdown.sql
+  -f supabase-tests/promo-roles.sql -f supabase-checkout-lockdown.sql -f supabase-tests/lockdown.sql \
+  -f supabase-audit-hardening-2026-12-15.sql

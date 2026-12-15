@@ -1,4 +1,5 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
+import { imageAttributes } from '../lib/images';
 import React, { useState } from 'react';
 import { Product, ProductColor } from '../types';
 import { Heart, Check } from 'lucide-react';
@@ -68,15 +69,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   };
 
   return (
-    <div
-      onClick={handleCardClick}
-      className="flex flex-col group relative bg-white rounded-[22px] border border-[#EBE3D6] p-2.5 sm:p-3 shadow-[0_2px_10px_rgba(74,58,11,0.025)] hover:shadow-[0_14px_28px_rgba(74,58,11,0.07)] transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 active:scale-[0.985] cursor-pointer hover:border-[#E2A69B]/70 select-none"
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && e.currentTarget === e.target) handleCardClick();
-      }}
-      aria-label={`Товар: ${product.name}, цена: ${formatPrice(product.price)} сомони`}
+    <article
+      className="flex flex-col group relative bg-white rounded-[22px] border border-[#EBE3D6] p-2.5 sm:p-3 shadow-[0_2px_10px_rgba(74,58,11,0.025)] hover:shadow-[0_14px_28px_rgba(74,58,11,0.07)] transition-[transform,box-shadow,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-0.5 hover:border-[#E2A69B]/70 select-none"
+      aria-label={`Товар: ${product.name}, ${formatPrice(product.price)} с.`}
     >
       {/* Image Container with 4:5 aspect ratio */}
       <div
@@ -84,12 +79,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         onPointerLeave={handleImagePointerLeave}
         className="relative aspect-[4/5] w-full bg-[#EFE7D8] rounded-[16px] overflow-hidden mb-2.5 sm:mb-3"
       >
-        <img
-          src={currentImage}
-          alt={product.name}
-          className="h-full w-full object-cover object-center transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
-          loading="lazy"
-        />
+        <button
+          type="button"
+          onClick={handleCardClick}
+          className="block h-full w-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A14D46]"
+          aria-label={`Открыть товар: ${product.name}`}
+        >
+          <img
+            src={currentImage}
+            {...imageAttributes(currentImage)}
+            alt={product.name}
+            className="h-full w-full object-cover object-center transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
+            sizes="(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 280px"
+            loading="lazy"
+            decoding="async"
+          />
+        </button>
 
         {/* Minimal Discount Tag Only (clean editorial photo without badge clutter) */}
         {product.discount && (
@@ -164,10 +169,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     }}
                     aria-pressed={isSelected}
                     title={color.name}
-                    className="w-5 h-5 flex items-center justify-center cursor-pointer rounded-full shrink-0"
+                    className="w-6 h-6 flex items-center justify-center cursor-pointer rounded-full shrink-0"
                     aria-label={`Выбрать цвет: ${color.name}`}
                   >
-                    <span className="relative w-2.5 h-2.5 rounded-full block">
+                    <span className="relative w-3 h-3 rounded-full block">
                       {isSelected && (
                         <motion.span
                           layoutId={`swatch-ring-${product.id}`}
@@ -189,9 +194,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
 
           {/* Title */}
-          <h4 className="text-[13px] sm:text-sm font-semibold text-[#4A3A0B] group-hover:text-[#C88B80] transition-colors line-clamp-1">
-            {product.name}
-          </h4>
+          <h3 className="text-[13px] sm:text-sm font-semibold text-[#4A3A0B] group-hover:text-[#C88B80] transition-colors">
+            <button
+              type="button"
+              onClick={handleCardClick}
+              className="block w-full text-left line-clamp-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A14D46] rounded-sm"
+            >
+              {product.name}
+            </button>
+          </h3>
 
           <ProductRating rating={product.rating} count={product.reviewsCount} />
 
@@ -247,6 +258,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </AnimatePresence>
         </button>
       </div>
-    </div>
+    </article>
   );
 };

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../../utils/format';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
 import { AdminShell } from '../AdminShell';
 import {
   AdminProductListItem,
@@ -62,6 +63,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   const [archivingId, setArchivingId] = useState<string | null>(null);
   const archivingRef = useRef(false);
   const deletingRef = useRef(false);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
   const [deleteError, setDeleteError] = useState('');
   const [editLoadingId, setEditLoadingId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -185,6 +187,9 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   });
 
   useBodyScrollLock(pendingDeleteId !== null);
+  useFocusTrap(pendingDeleteId !== null, deleteDialogRef, () => {
+    if (!deleting) setPendingDeleteId(null);
+  });
 
   useEffect(() => {
     if (!pendingDeleteId) return;
@@ -637,6 +642,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
             role="presentation"
           />
           <div
+            ref={deleteDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-product-dialog-title"

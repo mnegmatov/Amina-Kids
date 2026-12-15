@@ -179,16 +179,11 @@ export async function setActiveShopLook(id: string): Promise<void> {
 }
 
 export async function toggleShopLookPublished(id: string, isPublished: boolean): Promise<void> {
-  const { data, error } = await supabase
-    .from('shop_looks')
-    .update({ is_published: isPublished, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .select('id')
-    .maybeSingle();
+  const { error } = await supabase.rpc('set_admin_shop_look_published', {
+    p_id: id,
+    p_is_published: isPublished,
+  });
   if (error) throw looksError(error, 'Не удалось изменить статус публикации.');
-  if (!data) {
-    throw new Error('Образ не найден. Возможно, его уже удалили. Обновите список и повторите.');
-  }
 }
 
 export async function deleteAdminShopLook(id: string): Promise<{ deleted: boolean; removed_image_url: string | null }> {

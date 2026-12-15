@@ -466,3 +466,34 @@ test('admin products page fits mobile viewport without horizontal overflow', asy
   }));
   expect(dimensions.bodyWidth).toBeLessThanOrEqual(dimensions.viewportWidth + 1);
 });
+
+test('admin delete confirmation traps focus and closes with Escape', async ({ page }) => {
+  await blockExternalRequests(page);
+  await mockAuth(page, '/admin/products');
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/products**`, (route) =>
+    route.fulfill({
+      json: [productRow({ id: 'qa-focus', name: 'Товар для фокуса', images: [] })],
+    }),
+  );
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/product_variants**`, (route) =>
+    route.fulfill({
+      json: [{ id: 1, product_id: 'qa-focus', color_name: 'QA', color_hex: '#123456', size: '98', stock_quantity: 1 }],
+    }),
+  );
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/product_collections**`, (route) => route.fulfill({ json: [] }));
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/orders**`, (route) => route.fulfill({ json: [] }));
+
+  const deleteButton = page.locator('tr', { hasText: 'Товар для фокуса' }).getByRole('button', { name: 'Удалить' });
+  await deleteButton.click();
+  const dialog = page.getByRole('dialog', { name: 'Удалить товар?' });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
+  for (let index = 0; index < 4; index += 1) {
+    await page.keyboard.press('Tab');
+    const confined = await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')));
+    expect(confined).toBe(true);
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(deleteButton).toBeFocused();
+});

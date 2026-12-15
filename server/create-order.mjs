@@ -1,6 +1,15 @@
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  headers: {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    'strict-transport-security': 'max-age=31536000; includeSubDomains',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  },
 });
 
 const MAX_BODY_BYTES = 16_384;
@@ -72,7 +81,11 @@ export default async function createOrder(request, { env, ip, host }) {
     return json({ message: 'Invalid request' }, 400);
   }
 
-  const turnstileToken = input?.turnstile_token;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return json({ message: 'Invalid request' }, 400);
+  }
+
+  const turnstileToken = input.turnstile_token;
   if (typeof turnstileToken !== 'string' || turnstileToken.length < 1 || turnstileToken.length > 2048) {
     return json({ message: 'Security check required' }, 403);
   }
@@ -116,7 +129,40 @@ export default async function createOrder(request, { env, ip, host }) {
     return json({ message: 'Проверка безопасности не пройдена. Обновите её и попробуйте снова.' }, 403);
   }
 
-  const { turnstile_token: _token, ...rpcPayload } = input;
+  const rpcPayload = {};
+  const stringFields = [
+    'p_full_name', 'p_phone', 'p_email', 'p_city', 'p_address',
+    'p_delivery_method', 'p_payment_method', 'p_comment', 'p_promo_code',
+  ];
+  for (const key of stringFields) {
+    if (!(key in input)) continue;
+    const value = input[key];
+    if (value !== null && typeof value !== 'string') {
+      return json({ message: 'Invalid request' }, 400);
+    }
+    rpcPayload[key] = value;
+  }
+  if ('p_items' in input) {
+    if (!Array.isArray(input.p_items)) return json({ message: 'Invalid request' }, 400);
+    rpcPayload.p_items = input.p_items;
+  }
+  if ('p_request_id' in input) {
+    if (typeof input.p_request_id !== 'string' || !UUID.test(input.p_request_id)) {
+      return json({ message: 'Invalid request' }, 400);
+    }
+    rpcPayload.p_request_id = input.p_request_id;
+  }
+  if ('p_expected_total' in input) {
+    if (typeof input.p_expected_total !== 'number' || !Number.isFinite(input.p_expected_total) || input.p_expected_total < 0) {
+      return json({ message: 'Invalid request' }, 400);
+    }
+    rpcPayload.p_expected_total = input.p_expected_total;
+  }
+  if ('p_privacy_policy_version' in input) {
+    const value = input.p_privacy_policy_version;
+    if (value !== null && typeof value !== 'string') return json({ message: 'Invalid request' }, 400);
+    rpcPayload.p_privacy_policy_version = value;
+  }
   try {
     const encoder = new TextEncoder();
     const key = await crypto.subtle.importKey(

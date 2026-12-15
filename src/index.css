@@ -225,9 +225,22 @@ a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid #E2A69B;
+  outline: 2px solid #A14D46;
   outline-offset: 2px;
   border-radius: 8px;
+}
+
+[class~="bg-[#E2A69B]"][class~="text-white"] {
+  background-color: #A14D46;
+}
+[class~="bg-[#E2A69B]"][class~="text-white"][class~="hover:bg-[#C88B80]"]:hover {
+  background-color: #8B3E38;
+}
+[class~="text-[#C88B80]"] {
+  color: #A14D46;
+}
+[class~="text-[#7A695D]"] {
+  color: #615145;
 }
 
 /* Global A11y Reduced Motion Support */
