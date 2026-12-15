@@ -20,6 +20,7 @@ import { describeAdminError } from '../lib/adminErrors';
 import { AdminStockSummary, fetchAdminStockSummary } from './products/adminProducts';
 import { AdminDashboardOrder, AdminOrderStats, DailyRevenuePoint, fetchAdminOrderStats } from './adminAnalytics';
 import { DELIVERY_LABELS, ORDER_STATUS_LABELS, OrderStatus, updateAdminOrderStatus } from './orders/adminOrders';
+import { AdminTotp } from './AdminTotp';
 import { AdminShell } from './AdminShell';
 
 interface AdminDashboardProps {
@@ -528,6 +529,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             </div>
           ))}
         </div>
+      </div>
+      <div className="mt-6">
+        {user?.factors?.some(({ status, factor_type }) => status === 'verified' && factor_type === 'totp')
+          ? <p className="text-sm text-[#4A3A0B]">Двухэтапный вход подключён.</p>
+          : <AdminTotp />}
       </div>
     </AdminShell>
   );
