@@ -15,6 +15,7 @@ import {
   Sparkle,
 } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { imageAttributes } from '../lib/images';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
@@ -153,12 +154,10 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Logo */}
-          <div
+          <button
+            type="button"
             onClick={() => onNavigate('home')}
-            className="cursor-pointer flex items-center gap-2 sm:gap-2.5 group select-none py-1"
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigate('home'); } }}
+            className="cursor-pointer flex items-center gap-2 sm:gap-2.5 group select-none py-1 bg-transparent border-0 text-left"
             aria-label="AMINA KIDS на главную"
           >
             <img
@@ -171,7 +170,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="text-lg sm:text-[21px] font-serif tracking-[0.08em] text-[#4A3A0B] font-normal uppercase leading-none">
               Amina Kids
             </span>
-          </div>
+          </button>
 
           {/* Desktop Navigation Links */}
           <nav className="hidden lg:flex items-center gap-7 text-[13px] font-medium text-[#4A3A0B]/75" aria-label="Основная навигация">
@@ -374,9 +373,12 @@ export const Header: React.FC<HeaderProps> = ({
                           <div className="flex items-center gap-3 min-w-0">
                             <img
                               src={product.images[0]}
+                              {...imageAttributes(product.images[0])}
+                              sizes="64px"
                               alt={product.name}
                               className="w-12 h-14 object-cover rounded-lg border border-[#E8E0D5] bg-[#F8EBE8] shrink-0"
                               loading="lazy"
+                              decoding="async"
                             />
                             <div className="min-w-0">
                               <h4 className="text-xs sm:text-sm font-bold text-[#4A3A0B] group-hover:text-[#E2A69B] transition-colors truncate">

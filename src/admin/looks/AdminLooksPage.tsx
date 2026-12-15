@@ -41,6 +41,7 @@ import { clampPercent } from '../../lib/lookGeometry';
 import { ShopTheLook } from '../../components/ShopTheLook';
 import { LookCanvasEditor, type EditorLookPin } from './LookCanvasEditor';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
 import { describeAdminError } from '../../lib/adminErrors';
 
 interface AdminLooksPageProps {
@@ -66,6 +67,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
   const savingRef = useRef(false);
   const deletingRef = useRef(false);
   const busyRef = useRef(false);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
 
   // Editor state
   const [title, setTitle] = useState('');
@@ -87,6 +89,9 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
   const [formError, setFormError] = useState('');
 
   useBodyScrollLock(Boolean(pendingDeleteLook));
+  useFocusTrap(Boolean(pendingDeleteLook), deleteDialogRef, () => {
+    if (!deleting) setPendingDeleteLook(null);
+  });
 
   useEffect(() => {
     if (!pendingDeleteLook) return;
@@ -983,6 +988,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
             role="presentation"
           />
           <div
+            ref={deleteDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-look-dialog-title"

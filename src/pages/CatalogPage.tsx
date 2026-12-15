@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, ProductCategory, FilterState, ProductColor } from '../types';
 import type { ProductCollection } from '../lib/collections';
 import { ProductCard } from '../components/ProductCard';
+import { imageAttributes } from '../lib/images';
 import { SlidersHorizontal, X, RotateCcw, Search, LayoutGrid, Square, Check } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
@@ -186,7 +187,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
                 className="overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white text-left aria-pressed:ring-2 aria-pressed:ring-[#E2A69B]">
                 {collection.cover_url ? (
-                  <img src={collection.cover_url} alt="" loading="lazy" className="aspect-[3/2] w-full object-cover" />
+                  <img src={collection.cover_url} {...imageAttributes(collection.cover_url)} alt="" sizes="(max-width: 640px) 48vw, 240px" loading="lazy" decoding="async" className="aspect-[3/2] w-full object-cover" />
                 ) : (
                   <div className="aspect-[3/2] w-full bg-[#FAF6F0] border-b border-[#EFE7D8] flex flex-col items-center justify-center gap-1 text-[#C88B80]">
                     <span className="font-serif text-sm tracking-wider uppercase text-[#4A3A0B]/70">AMINA KIDS</span>

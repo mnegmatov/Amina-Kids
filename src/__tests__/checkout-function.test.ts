@@ -80,6 +80,12 @@ describe('Netlify secure checkout boundary', () => {
   it('rejects non-POST and cross-origin requests before any upstream call', async () => {
     const get = await createOrderHandler(new Request('https://aminakids.netlify.app/api/create-order'), { ip: '192.0.2.1' });
     assert.equal(get.status, 405);
+    assert.equal(get.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(get.headers.get('x-frame-options'), 'DENY');
+    assert.equal(get.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.match(get.headers.get('permissions-policy') ?? '', /camera=\(\)/);
+    assert.match(get.headers.get('strict-transport-security') ?? '', /includeSubDomains/);
+    assert.match(get.headers.get('content-security-policy') ?? '', /default-src 'none'/);
     const crossOrigin = await createOrderHandler(request({ turnstile_token: 'x' }, {
       headers: { origin: 'https://attacker.example', host: 'aminakids.netlify.app', 'content-type': 'application/json' },
     }), { ip: '192.0.2.1' });
@@ -210,6 +216,8 @@ describe('Cloudflare Workers checkout boundary', () => {
     const api = await worker.fetch(new Request('https://worker.example/api'), env);
     assert.equal(api.status, 404);
     assert.equal(api.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(api.headers.get('x-frame-options'), 'DENY');
+    assert.match(api.headers.get('content-security-policy') ?? '', /font-src 'self' data:/);
   });
 
   it('uses the Worker IP and bindings with the same database rate-limit key as Netlify', async (t) => {

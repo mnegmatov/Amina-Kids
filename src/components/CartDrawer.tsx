@@ -1,4 +1,5 @@
 import { imagesForColor } from '../lib/catalogOptions';
+import { imageAttributes } from '../lib/images';
 import { getPromoDiscount, type PromoDiscount } from '../lib/promoCodes';
 import React, { useState, useEffect, useRef } from 'react';
 import { CartItem } from '../types';
@@ -264,11 +265,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   >
                   <img
                     src={imagesForColor(item.product, item.selectedColor)[0] ?? "/logo-bear.png"}
+                    {...imageAttributes(imagesForColor(item.product, item.selectedColor)[0])}
+                    sizes="96px"
                     alt={item.product.name}
                     className={`w-18 h-18 sm:w-20 sm:h-20 object-cover rounded-xl bg-white shrink-0 border border-[#E8E0D5] ${
                       stock?.isOutOfStock ? 'opacity-50 grayscale' : ''
                     }`}
                     loading="lazy"
+                    decoding="async"
                   />
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>

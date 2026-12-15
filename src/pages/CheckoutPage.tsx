@@ -1,4 +1,5 @@
 import { imagesForColor } from '../lib/catalogOptions';
+import { imageAttributes } from '../lib/images';
 import React, { useEffect, useState } from 'react';
 import { CartItem, OrderDetails } from '../types';
 import { CheckCircle2, ArrowRight, ArrowLeft, AlertCircle, Loader2, Truck, CreditCard, ShieldCheck } from 'lucide-react';
@@ -585,9 +586,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               <div key={item.id} className="flex gap-3 text-xs">
                 <img
                   src={imagesForColor(item.product, item.selectedColor)[0] ?? "/logo-bear.png"}
+                  {...imageAttributes(imagesForColor(item.product, item.selectedColor)[0])}
+                  sizes="64px"
                   alt={item.product.name}
                   className="w-12 h-12 object-cover rounded-lg border border-[#E8E0D5] shrink-0"
                   loading="lazy"
+                  decoding="async"
                 />
                 <div className="flex-1 min-w-0">
                   <h4 className="font-bold text-[#33261D] truncate">{item.product.name}</h4>

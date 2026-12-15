@@ -1,4 +1,5 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
+import { imageAttributes } from '../lib/images';
 import React, { useEffect, useState, useRef } from 'react';
 import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
@@ -210,10 +211,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             {activeImage ? (
             <img
               src={activeImage}
+              {...imageAttributes(activeImage)}
+              sizes="(max-width: 1024px) 92vw, 560px"
               alt={product.name}
               className={`w-full h-full transition-opacity duration-300 ${isCatalogIllustration(activeImage ?? '') ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
               loading="eager"
               fetchPriority="high"
+              decoding="async"
             />
             ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[#7A695D]">Фото этого цвета пока нет</p>}
 
@@ -312,7 +316,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   }`}
                   aria-label={`Показать фото ${idx + 1}`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} {...imageAttributes(img)} sizes="96px" alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
                 </button>
               ))}
             </div>
@@ -668,8 +672,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={activeImage ?? "/logo-bear.png"}
-                  alt=""
-                  className="w-11 h-11 rounded-xl object-cover border border-[#E8E0D5] shrink-0"
+                  {...imageAttributes(activeImage)}
+                  sizes="64px"
+                  alt={product.name}
+                  className="w-14 h-14 object-cover rounded-xl"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <div className="min-w-0">
                   <h4 className="text-xs font-bold text-[#4A3A0B] truncate leading-tight">{product.name}</h4>

@@ -78,14 +78,14 @@ test('unknown page URL falls back safely and catalog category stays in sync with
   await page.goto('/?page=unknown');
   await expect(page.getByRole('heading', { name: 'Собери образ', level: 1 })).toBeVisible();
   await page.goto('/?page=catalog');
-  await expect(page.getByRole('button', { name: /Товар: Платье для девочки/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /Товар: Платье для девочки/ })).toBeVisible();
   await page.locator('footer').getByRole('button', { name: 'Мальчикам' }).click();
   await expect(page).toHaveURL(/cat=boys/);
-  await expect(page.getByRole('button', { name: /Товар: Комплект для мальчика/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Товар: Платье для девочки/ })).toHaveCount(0);
+  await expect(page.getByRole('article', { name: /Товар: Комплект для мальчика/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /Товар: Платье для девочки/ })).toHaveCount(0);
   await page.locator('aside').getByRole('button', { name: /Девочкам/ }).click();
   await expect(page).toHaveURL(/cat=girls/);
-  await expect(page.getByRole('button', { name: /Товар: Платье для девочки/ })).toBeVisible();
+  await expect(page.getByRole('article', { name: /Товар: Платье для девочки/ })).toBeVisible();
 });
 
 test('direct product link back navigation, stock badge, review retry and product SEO metadata work', async ({ page }) => {
@@ -191,4 +191,26 @@ test('admin unpublishes an active look through the hardened RPC', async ({ page 
   await expect.poll(() => calls).toEqual([{ p_id: 'look-active', p_is_published: false }]);
   await expect(page.getByText('Образ скрыт с витрины.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Опубликовать' })).toBeVisible();
+});
+
+test('product cards use a labelled article with non-nested controls', async ({ page }) => {
+  await blockExternal(page);
+  await page.route(`${ORIGIN}/rest/v1/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/rest/v1/products') return route.fulfill({ json: [baseProduct] });
+    if (path === '/rest/v1/product_variants') return route.fulfill({ json: [
+      { id: 1, product_id: baseProduct.id, color_name: 'Молочный', color_hex: '#F5EFE6', size: '98', stock_quantity: 2 },
+    ] });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/?page=catalog');
+  const card = page.getByRole('article', { name: /Товар: Платье SEO/ });
+  await expect(card).toBeVisible();
+  await expect(card.locator('button button')).toHaveCount(0);
+  const openButton = card.getByRole('button', { name: 'Открыть товар: Платье SEO' });
+  await expect(openButton).toBeVisible();
+  await expect(card.getByRole('img', { name: 'Платье SEO' })).toHaveAttribute('width', '900');
+  await openButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Платье SEO', level: 1 })).toBeVisible();
 });

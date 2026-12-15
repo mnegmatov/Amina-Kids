@@ -3,6 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { AlertCircle, CheckCircle2, Star, Check, X, Trash2, MessageSquare } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
 import { AdminShell } from '../AdminShell';
 import {
   AdminReview,
@@ -50,6 +51,7 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
   const [deleting, setDeleting] = useState(false);
   const actioningRef = useRef(false);
   const deletingRef = useRef(false);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
 
   const loadReviews = useCallback(async () => {
     setLoading(true);
@@ -111,6 +113,9 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
   };
 
   useBodyScrollLock(pendingDeleteId !== null);
+  useFocusTrap(pendingDeleteId !== null, deleteDialogRef, () => {
+    if (!deleting) setPendingDeleteId(null);
+  });
 
   useEffect(() => {
     if (!pendingDeleteId) return;
@@ -275,6 +280,7 @@ export const AdminReviewsPage: React.FC<AdminReviewsPageProps> = ({ user }) => {
             role="presentation"
           />
           <div
+            ref={deleteDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-review-dialog-title"

@@ -4,6 +4,7 @@ import { Product, ProductColor } from '../types';
 import { X, Heart, ShoppingBag, ShieldCheck, Truck, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { isCatalogIllustration } from '../data/catalogImages';
+import { imageAttributes } from '../lib/images';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
@@ -145,8 +146,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             {activeImage ? (
             <img
               src={activeImage}
+              {...imageAttributes(activeImage)}
+              sizes="(max-width: 768px) 92vw, 460px"
               alt={product.name}
               className={`w-full h-full object-center ${isCatalogIllustration(activeImage ?? '') ? 'bg-[#F6ECDE] object-contain' : 'object-cover'}`}
+              loading="eager"
+              decoding="async"
             />
             ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[#7A695D]">Фото этого цвета пока нет</p>}
 
@@ -205,7 +210,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                     activeImageIndex === idx ? 'border-[#E2A69B] scale-105 shadow-sm' : 'border-transparent opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" />
+                  <img src={img} {...imageAttributes(img)} sizes="64px" alt="" className="w-full h-full object-cover" loading="lazy" decoding="async" />
                 </button>
               ))}
             </div>

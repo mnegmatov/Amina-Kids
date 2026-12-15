@@ -5,6 +5,7 @@ import { Product, ProductColor } from '../types';
 import { formatPrice } from '../utils/format';
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
 import { naturalToContainerPercent } from '../lib/lookGeometry';
+import { imageAttributes } from '../lib/images';
 import type { ShopLook } from '../lib/shopLooks';
 
 interface ShopTheLookProps {
@@ -271,8 +272,12 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
           >
             <img
               src={cardPhoto}
+              {...imageAttributes(cardPhoto)}
               alt={pin.product.name}
               className="w-full h-full object-cover"
+              sizes="64px"
+              loading="lazy"
+              decoding="async"
             />
           </button>
 
@@ -484,6 +489,8 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
         {currentLook.image_url ? (
           <img
             src={currentLook.image_url}
+            {...imageAttributes(currentLook.image_url)}
+            sizes="(max-width: 640px) 92vw, 960px"
             alt={currentLook.title || 'Готовый образ AMINA KIDS'}
             onLoad={(e) => {
               const img = e.currentTarget;

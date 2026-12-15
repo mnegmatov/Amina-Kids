@@ -1,6 +1,6 @@
 import type { PageType, Product, ProductCategory } from '../types';
 
-const DEFAULT_SITE_URL = 'https://aminakids.netlify.app';
+export const DEFAULT_SITE_URL = 'https://aminakids.netlify.app';
 const SITE_NAME = 'AMINA KIDS';
 
 const PAGE_META: Record<PageType, { title: string; description: string }> = {

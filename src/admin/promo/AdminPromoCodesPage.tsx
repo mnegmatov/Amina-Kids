@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { ArrowLeft, Plus, Pencil, Trash2, AlertCircle, CheckCircle2, Tag } from 'lucide-react';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
+import { useFocusTrap } from '../../utils/useFocusTrap';
 import { AdminShell } from '../AdminShell';
 import {
   AdminPromoCode,
@@ -60,6 +61,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
   const submittingRef = useRef(false);
   const deletingRef = useRef(false);
   const togglingRef = useRef(false);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
 
   const [form, setForm] = useState<AdminPromoCodeInput>(emptyForm());
   const [submitting, setSubmitting] = useState(false);
@@ -200,6 +202,9 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
   };
 
   useBodyScrollLock(pendingDeleteId !== null);
+  useFocusTrap(pendingDeleteId !== null, deleteDialogRef, () => {
+    if (!deleting) setPendingDeleteId(null);
+  });
 
   useEffect(() => {
     if (!pendingDeleteId) return;
@@ -570,6 +575,7 @@ export const AdminPromoCodesPage: React.FC<AdminPromoCodesPageProps> = ({ user }
             role="presentation"
           />
           <div
+            ref={deleteDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-promo-dialog-title"

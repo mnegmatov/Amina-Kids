@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Sparkles, Award } from 'lucide-react';
+import { imageAttributes } from '../lib/images';
 
 export const AboutPage: React.FC = () => {
   return (
@@ -43,8 +44,12 @@ export const AboutPage: React.FC = () => {
         <div className="aspect-[4/3] rounded-[22px] overflow-hidden shadow-md border border-[#EBE3D6] bg-[#FAF6F0]">
           <img
             src="/editorial/about.jpg"
+            {...imageAttributes('/editorial/about.jpg')}
+            sizes="(max-width: 768px) 92vw, 440px"
             alt="Детскую одежду складывают на столе"
             className="w-full h-full object-cover"
+            loading="lazy"
+            decoding="async"
           />
         </div>
       </div>

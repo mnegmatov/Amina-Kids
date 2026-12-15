@@ -1,6 +1,6 @@
 import { usePullToRefresh } from './utils/usePullToRefresh';
 import { variantChoices } from './lib/catalogOptions';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import {
   PageType,
   Product,
@@ -17,7 +17,6 @@ import { fetchProductCollections, type ProductCollection } from './lib/collectio
 import { fetchPublishedShopLooks, type ShopLook } from './lib/shopLooks';
 import { validatePromoCode, type PromoDiscount } from './lib/promoCodes';
 import { fetchPrivacyPolicy, type PrivacyPolicy } from './lib/privacyPolicy';
-import { PrivacyPage } from './pages/PrivacyPage';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { Toast } from './components/Toast';
@@ -31,14 +30,16 @@ import { normalizeStoredCart, reconcileCartWithProducts } from './lib/cartStorag
 import { applyPageSeo } from './lib/seo';
 
 import { HomePage } from './pages/HomePage';
-import { CatalogPage } from './pages/CatalogPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { AboutPage } from './pages/AboutPage';
-import { ShippingPage } from './pages/ShippingPage';
-import { ContactsPage } from './pages/ContactsPage';
-import { WishlistPage } from './pages/WishlistPage';
 import { ProductsSkeleton } from './components/ProductsSkeleton';
+
+const CatalogPage = lazy(() => import('./pages/CatalogPage').then((module) => ({ default: module.CatalogPage })));
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then((module) => ({ default: module.ProductDetailPage })));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((module) => ({ default: module.CheckoutPage })));
+const AboutPage = lazy(() => import('./pages/AboutPage').then((module) => ({ default: module.AboutPage })));
+const ShippingPage = lazy(() => import('./pages/ShippingPage').then((module) => ({ default: module.ShippingPage })));
+const ContactsPage = lazy(() => import('./pages/ContactsPage').then((module) => ({ default: module.ContactsPage })));
+const WishlistPage = lazy(() => import('./pages/WishlistPage').then((module) => ({ default: module.WishlistPage })));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((module) => ({ default: module.PrivacyPage })));
 
 const VALID_PAGES: PageType[] = ['home', 'catalog', 'product', 'checkout', 'about', 'shipping', 'contacts', 'privacy', 'wishlist'];
 const VALID_CATEGORIES: (ProductCategory | 'all')[] = ['all', 'girls', 'boys', 'babies', 'accessories'];
@@ -600,6 +601,7 @@ export default function App() {
         {productsLoading && (activePage === 'home' || activePage === 'catalog' || activePage === 'wishlist') ? (
           <ProductsSkeleton />
         ) : (
+          <Suspense fallback={<ProductsSkeleton />}>
           <>
         {activePage === 'home' && (
           <HomePage
@@ -724,6 +726,7 @@ export default function App() {
           />
         )}
           </>
+          </Suspense>
         )}
       </main>
 
