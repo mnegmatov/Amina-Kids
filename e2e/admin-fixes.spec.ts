@@ -173,8 +173,8 @@ test('editing a product removes only dropped photos confirmed unused', async ({ 
       catalog_details: {
         defaultColor: 'Молочный',
         galleries: [{ color: 'Молочный', images: [droppedImage, keptImage] }],
-        ageBands: ['2-3y'],
-        sizeAges: [],
+        ageBands: ['0-6m', '11-14y'],
+        sizeAges: [{ size: '98', age: '3-5y' }],
       },
     }),
   ];
@@ -210,6 +210,12 @@ test('editing a product removes only dropped photos confirmed unused', async ({ 
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
   await expect(page.getByText('Изменения сохранены.')).toBeVisible();
   expect(savePayloads).toHaveLength(1);
+  expect(savePayloads[0]).toMatchObject({
+    p_product: { catalog_details: {
+      ageBands: ['0-6m', '11-14y'],
+      sizeAges: [{ size: '98', age: '3-5y' }],
+    } },
+  });
   await expect.poll(() => storageDeletes.length).toBe(1);
   expect(storageDeletes[0]).toContain('qa/dropped.jpg');
   expect(storageDeletes.some((path) => path.includes('qa/kept.jpg'))).toBe(false);

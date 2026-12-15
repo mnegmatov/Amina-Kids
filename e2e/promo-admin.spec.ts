@@ -241,7 +241,14 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
   await page.getByRole('checkbox', { name: 'На главной' }).uncheck();
   await page.getByRole('checkbox', { name: 'В общем каталоге' }).uncheck();
   await page.getByLabel('Коллекция', { exact: true }).selectOption(collectionId);
-  await page.getByRole('checkbox', { name: '12–14 лет' }).check();
+  const minAge = page.getByRole('slider', { name: 'Минимальный возраст' });
+  const maxAge = page.getByRole('slider', { name: 'Максимальный возраст' });
+  await maxAge.press('End');
+  await minAge.press('End');
+  await minAge.press('ArrowLeft');
+  await maxAge.press('ArrowLeft');
+  await expect(minAge).toHaveAttribute('aria-valuetext', '12 лет');
+  await expect(maxAge).toHaveAttribute('aria-valuetext', '14 лет');
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
   await expect(page.getByText('Изменения сохранены.')).toBeVisible();
 
@@ -405,72 +412,80 @@ test('storefront separates home, catalog and collection placements', async ({ pa
   await expect(card('Только каталог')).toBeVisible();
 });
 
-test('color galleries, SKU stock and multi-age filtering work together on the storefront', async ({ page }) => {
-  await blockExternalRequests(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  let catalogReads = 0;
-  const product = {
-    id: 'qa-dress', name: 'Платье с вариантами', category_id: 'girls', subcategory: 'Платья', price: 100,
-    in_stock: true, images: ['/catalog/main.jpg'], age_group: '2-5',
-    catalog_details: {
-      country: 'Таджикистан', packageContents: 'Платье и пояс',
-      ageBands: ['3-5y'], sizeAges: [{ size: '98', age: '2-3y' }],
-      defaultColor: 'Красный', galleries: [
-        { color: 'Жёлтый', images: ['/catalog/yellow.jpg'] },
-        { color: 'Красный', images: ['/catalog/red.jpg', '/catalog/red-back.jpg'] },
-      ],
-    },
-  };
-  await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith('/products')) {
-      catalogReads++;
-      return route.fulfill({ json: [product] });
-    }
-    return route.fulfill({ json: path.endsWith('/product_variants') ? [
-      { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffcc00', size: '98', stock_quantity: 0 },
-      { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffcc00', size: '104', stock_quantity: 1 },
-      { product_id: product.id, color_name: 'Красный', color_hex: '#cc0000', size: '98', stock_quantity: 2 },
-    ] : [] });
-  });
-  await page.goto('/?page=product&product=qa-dress');
-  const mainPhoto = page.getByRole('img', { name: product.name, exact: true }).first();
-  await expect(mainPhoto).toHaveAttribute('src', '/catalog/red.jpg');
-  await page.getByRole('button', { name: 'Следующее фото' }).click();
-  await expect(mainPhoto).toHaveAttribute('src', '/catalog/red-back.jpg');
-  await page.getByRole('button', { name: 'Жёлтый', exact: true }).click();
-  await expect(mainPhoto).toHaveAttribute('src', '/catalog/yellow.jpg');
-  await expect(page.getByRole('button', { name: /98.*2–3 года/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Добавить в корзину' }).first()).toBeDisabled();
-  await page.getByRole('button', { name: '104', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Добавить в корзину' }).first()).toBeEnabled();
-  await expect(page.getByText('Платье и пояс')).toBeVisible();
-  await expect(page.getByText('Таджикистан', { exact: true }).first()).toBeVisible();
+test.describe('Touch filters', () => {
+  test.use({ hasTouch: true });
 
-  await page.goto('/?page=catalog');
-  await page.getByRole('button', { name: 'Фильтры', exact: false }).first().click();
-  for (const name of ['12–14 лет', '2–3 года']) {
-    const age = page.getByRole('button', { name, exact: true });
-    await age.scrollIntoViewIfNeeded();
-    if (process.env.PLAYWRIGHT_WEBKIT === '1') await age.tap();
-    else await age.click();
-    await expect(age).toHaveAttribute('aria-pressed', 'true');
-  }
-  await expect(page.getByRole('button', { name: '12–14 лет', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: /Показать/ }).last().click();
-  await expect(page.getByRole('article', { name: /Товар: Платье с вариантами/ })).toBeVisible();
+  test('color galleries, SKU stock and age range filtering work together on the storefront', async ({ page }) => {
+    await blockExternalRequests(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    let catalogReads = 0;
+    const product = {
+      id: 'qa-dress', name: 'Платье с вариантами', category_id: 'girls', subcategory: 'Платья', price: 100,
+      in_stock: true, images: ['/catalog/main.jpg'], age_group: '2-5',
+      catalog_details: {
+        country: 'Таджикистан', packageContents: 'Платье и пояс',
+        ageBands: ['3-5y'], sizeAges: [{ size: '98', age: '2-3y' }],
+        defaultColor: 'Красный', galleries: [
+          { color: 'Жёлтый', images: ['/catalog/yellow.jpg'] },
+          { color: 'Красный', images: ['/catalog/red.jpg', '/catalog/red-back.jpg'] },
+        ],
+      },
+    };
+    await page.route('http://127.0.0.1:4173/rest/v1/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/products')) {
+        catalogReads++;
+        return route.fulfill({ json: [product] });
+      }
+      return route.fulfill({ json: path.endsWith('/product_variants') ? [
+        { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffcc00', size: '98', stock_quantity: 0 },
+        { product_id: product.id, color_name: 'Жёлтый', color_hex: '#ffcc00', size: '104', stock_quantity: 1 },
+        { product_id: product.id, color_name: 'Красный', color_hex: '#cc0000', size: '98', stock_quantity: 2 },
+      ] : [] });
+    });
+    await page.goto('/?page=product&product=qa-dress');
+    const mainPhoto = page.getByRole('img', { name: product.name, exact: true }).first();
+    await expect(mainPhoto).toHaveAttribute('src', '/catalog/red.jpg');
+    await page.getByRole('button', { name: 'Следующее фото' }).click();
+    await expect(mainPhoto).toHaveAttribute('src', '/catalog/red-back.jpg');
+    await page.getByRole('button', { name: 'Жёлтый', exact: true }).click();
+    await expect(mainPhoto).toHaveAttribute('src', '/catalog/yellow.jpg');
+    await expect(page.getByRole('button', { name: /98.*2–3 года/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Добавить в корзину' }).first()).toBeDisabled();
+    await page.getByRole('button', { name: '104', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Добавить в корзину' }).first()).toBeEnabled();
+    await expect(page.getByText('Платье и пояс')).toBeVisible();
+    await expect(page.getByText('Таджикистан', { exact: true }).first()).toBeVisible();
 
-  const before = catalogReads;
-  await page.evaluate(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' });
-    const start = new Event('touchstart');
-    Object.defineProperty(start, 'touches', { value: [{ clientX: 100, clientY: 70 }] });
-    const end = new Event('touchend');
-    Object.defineProperty(end, 'changedTouches', { value: [{ clientX: 100, clientY: 180 }] });
-    window.dispatchEvent(start);
-    window.dispatchEvent(end);
+    await page.goto('/?page=catalog');
+    await page.getByRole('button', { name: 'Фильтры', exact: false }).first().click();
+    const ages = page.getByRole('group', { name: 'Возраст', exact: true }).filter({ visible: true });
+    const min = ages.getByRole('slider', { name: 'Минимальный возраст' });
+    const max = ages.getByRole('slider', { name: 'Максимальный возраст' });
+    await expect(min).toHaveAttribute('aria-valuetext', '0 месяцев');
+    await expect(max).toHaveAttribute('aria-valuetext', '16 лет');
+    const track = ages.locator('[data-age-track]');
+    const trackWidth = (await track.boundingBox())!.width;
+    const position = { x: trackWidth * 6 / 17, y: 1 };
+    await track.tap({ position });
+    await expect(min).toHaveAttribute('aria-valuetext', '2 года');
+    await max.press('Home');
+    await expect(max).toHaveAttribute('aria-valuetext', '3 года');
+    await page.getByRole('button', { name: /Показать/ }).last().click();
+    await expect(page.getByRole('article', { name: /Товар: Платье с вариантами/ })).toBeVisible();
+
+    const before = catalogReads;
+    await page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      const start = new Event('touchstart');
+      Object.defineProperty(start, 'touches', { value: [{ clientX: 100, clientY: 70 }] });
+      const end = new Event('touchend');
+      Object.defineProperty(end, 'changedTouches', { value: [{ clientX: 100, clientY: 180 }] });
+      window.dispatchEvent(start);
+      window.dispatchEvent(end);
+    });
+    await expect.poll(() => catalogReads).toBeGreaterThan(before);
   });
-  await expect.poll(() => catalogReads).toBeGreaterThan(before);
 });
 
 test('a guest submits a review from a purchase invitation', async ({ page }) => {
@@ -557,6 +572,27 @@ test('catalog color choice never shows a different gallery and filters match a s
   await page.getByRole('checkbox', { name: '98', exact: true }).filter({ visible: true }).check();
   await page.getByRole('button', { name: 'Жёлтый', exact: true }).filter({ visible: true }).click();
   await expect(card).toHaveCount(0);
+  const ages = page.getByRole('group', { name: 'Возраст', exact: true }).filter({ visible: true });
+  const min = ages.getByRole('slider', { name: 'Минимальный возраст' });
+  const max = ages.getByRole('slider', { name: 'Максимальный возраст' });
+  for (let i = 0; i < 6; i++) await min.press('ArrowRight');
+  await max.press('Home');
+  await page.getByRole('checkbox', { name: '98', exact: true }).filter({ visible: true }).uncheck();
+  await page.getByRole('checkbox', { name: '104', exact: true }).filter({ visible: true }).check();
+  await expect(card).toHaveCount(0);
+  await ages.getByRole('button', { name: 'Сбросить возраст' }).click();
+  await expect(card).toBeVisible();
+  const track = ages.locator('[data-age-track]');
+  const trackBox = (await track.boundingBox())!;
+  const maxBox = (await max.boundingBox())!;
+  await page.mouse.move(maxBox.x + maxBox.width / 2, maxBox.y + maxBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(trackBox.x + trackBox.width * 7 / 17, trackBox.y + 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(max).toHaveAttribute('aria-valuetext', '3 года');
+  await expect(min).toHaveAttribute('aria-valuetext', '0 месяцев');
+  await expect(card).toHaveCount(0);
+
   await page.goto('/');
   await expect(page.getByRole('region', { name: 'Наша карусель' }).getByRole('article', { name: /Товар: Модель с галереями/ })).toBeVisible();
 });

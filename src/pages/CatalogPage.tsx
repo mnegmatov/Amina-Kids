@@ -1,4 +1,5 @@
-import { AGE_OPTIONS, matchesCatalogVariant, type AgeBand } from '../lib/catalogOptions';
+import { AgeRangeSlider } from '../components/AgeRangeSlider';
+import { FULL_AGE_RANGE, formatAge, matchesCatalogVariant, type AgeRange } from '../lib/catalogOptions';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, ProductCategory, FilterState, ProductColor } from '../types';
 import type { ProductCollection } from '../lib/collections';
@@ -55,7 +56,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     category: initialCategory,
     subcategory: 'all',
     gender: 'all',
-    ageBands: [],
+    ageRange: null,
     sizes: [],
     colors: [],
     minPrice: 0,
@@ -74,12 +75,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     onCategoryChange?.(category);
   };
 
-  const toggleAge = (age: AgeBand) => setFilters((current) => ({
-    ...current,
-    ageBands: current.ageBands.includes(age)
-      ? current.ageBands.filter((value) => value !== age)
-      : [...current.ageBands, age],
-  }));
+  const setAgeRange = (range: AgeRange | null) => {
+    const isFullRange = range?.[0] === FULL_AGE_RANGE[0] && range[1] === FULL_AGE_RANGE[1];
+    setFilters((current) => ({ ...current, ageRange: isFullRange ? null : range }));
+  };
+  const ageFilter = <AgeRangeSlider label="Возраст" value={filters.ageRange} onChange={setAgeRange} />;
 
   const categoryLabels: Record<string, string> = {
     girls: 'Девочкам',
@@ -110,7 +110,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       category: 'all',
       subcategory: 'all',
       gender: 'all',
-      ageBands: [],
+      ageRange: null,
       sizes: [],
       colors: [],
       minPrice: 0,
@@ -138,7 +138,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         if (selectedCollection ? p.collectionId !== selectedCollection.id : p.showInCatalog === false) return false;
         if (filters.category !== 'all' && p.category !== filters.category) return false;
         if (filters.gender !== 'all' && p.gender !== filters.gender && p.gender !== 'unisex') return false;
-        if (!matchesCatalogVariant(p, filters.sizes, filters.colors, filters.ageBands)) return false;
+        if (!matchesCatalogVariant(p, filters.sizes, filters.colors, filters.ageRange)) return false;
         if (filters.onlyDiscount && !p.discount) return false;
         if (p.price < filters.minPrice || p.price > filters.maxPrice) return false;
         if (
@@ -163,7 +163,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const activeFiltersCount =
     (filters.category !== 'all' ? 1 : 0) +
     (filters.gender !== 'all' ? 1 : 0) +
-    filters.ageBands.length +
+    (filters.ageRange ? 1 : 0) +
     (filters.onlyDiscount ? 1 : 0) +
     filters.sizes.length +
     filters.colors.length +
@@ -285,26 +285,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
 
           {sizeFilter}
-          {/* Age Group */}
-          <div className="space-y-2 border-t border-[#E8E0D5] pt-4">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A695D]">Возраст</span>
-            <div className="flex flex-col gap-1 text-xs">
-              {AGE_OPTIONS.map((age) => (
-                <button
-                  key={age.id}
-                  onClick={() => toggleAge(age.id)}
-                  aria-pressed={filters.ageBands.includes(age.id)}
-                  className={`text-left py-1.5 px-2 rounded-lg transition-colors cursor-pointer ${
-                    filters.ageBands.includes(age.id)
-                      ? 'bg-[#F8EBE8] text-[#4A3A0B] font-bold'
-                      : 'text-[#4A3A0B]/80 hover:bg-[#FAF6F0]'
-                  }`}
-                >
-                  {age.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <div className="border-t border-[#E8E0D5] pt-4">{ageFilter}</div>
 
           {/* Colors */}
           <div className="space-y-2.5 border-t border-[#E8E0D5] pt-4">
@@ -439,7 +420,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       </button>
                     </motion.span>
                   )}
-                  {filters.ageBands.length > 0 && (
+                  {filters.ageRange && (
                     <motion.span
                       layout
                       initial={{ opacity: 0, scale: 0.8 }}
@@ -448,9 +429,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       transition={{ duration: 0.15 }}
                       className="inline-flex items-center gap-1.5 pl-3 pr-1 py-0.5 bg-[#FAF6F0] text-[#4A3A0B] text-xs font-semibold rounded-full border border-[#E8E0D5]"
                     >
-                      <span>Возраст: {AGE_OPTIONS.filter(({ id }) => filters.ageBands.includes(id)).map(({ label }) => label).join(', ')}</span>
+                      <span>Возраст: {filters.ageRange.map(formatAge).join(' — ')}</span>
                       <button
-                        onClick={() => setFilters({ ...filters, ageBands: [] })}
+                        onClick={() => setAgeRange(null)}
                         className="min-w-[28px] min-h-[28px] flex items-center justify-center hover:text-[#E2A69B] cursor-pointer"
                         aria-label="Удалить фильтр возраста"
                       >
@@ -627,29 +608,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   </div>
                 </div>
 
-                {/* Age */}
                 {sizeFilter}
-                <div className="space-y-2 pt-4 border-t border-[#E8E0D5]">
-                  <label className="text-xs font-bold text-[#4A3A0B] uppercase tracking-wider">
-                    Возраст
-                  </label>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {AGE_OPTIONS.map((age) => (
-                      <button
-                        key={age.id}
-                        onClick={() => toggleAge(age.id)}
-                  aria-pressed={filters.ageBands.includes(age.id)}
-                        className={`p-2.5 rounded-xl text-left font-semibold border transition-all cursor-pointer ${
-                          filters.ageBands.includes(age.id)
-                            ? 'bg-[#F8EBE8] border-[#E2A69B] text-[#4A3A0B] font-bold shadow-sm'
-                            : 'bg-[#FAF6F0] border-[#E8E0D5] text-[#7A695D]'
-                        }`}
-                      >
-                        {age.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <div className="border-t border-[#E8E0D5] pt-4">{ageFilter}</div>
 
                 {/* Colors */}
                 <div className="space-y-2 pt-4 border-t border-[#E8E0D5]">
