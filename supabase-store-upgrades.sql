@@ -187,15 +187,30 @@ language sql stable
 security definer
 set search_path = ''
 as $$
-  select permitted,
-         pc.assigned_phone is not null and phone = '',
-         case when permitted then pc.discount_percentage end,
-         case when permitted then pc.fixed_amount end,
-         case when permitted then pc.minimum_subtotal end
-  from public.promo_codes pc
-  cross join lateral (select regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g') as phone) contact
-  cross join lateral (select pc.assigned_phone is null or pc.assigned_phone = phone as permitted) rule
-  where upper(pc.code) = upper(trim(p_code)) and amina_checkout.promo_available(pc);
+  with contact as (
+    select regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g') as phone
+  ),
+  found as (
+    select pc.*
+    from public.promo_codes pc
+    where upper(pc.code) = upper(trim(p_code))
+      and amina_checkout.promo_available(pc)
+  ),
+  evaluated as (
+    select f.*, c.phone, (f.assigned_phone is null or f.assigned_phone = c.phone) as permitted
+    from found f cross join contact c
+  )
+  select coalesce(e.permitted, false) as is_valid,
+         case
+           when e.code is null and c.phone = '' then true
+           when e.assigned_phone is not null and c.phone = '' then true
+           else false
+         end as needs_phone,
+         case when e.permitted then e.discount_percentage end as discount_percentage,
+         case when e.permitted then e.fixed_amount end as fixed_amount,
+         coalesce(case when e.permitted then e.minimum_subtotal end, 0) as minimum_subtotal
+  from contact c
+  left join evaluated e on true;
 $$;
 
 -- Same authoritative checkout implementation with the extended promo rules
@@ -789,6 +804,8 @@ from public, anon, authenticated, service_role;
 
 revoke all on function public.get_privacy_policy(text),
   public.validate_promo_code(text), public.validate_promo_code(text, text),
+  public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb),
+  public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric),
   public.create_order_secure(text, text, text, text, text, text, text, text, text, jsonb, uuid, numeric, text),
   public.consume_order_rate_limit(text)
 from public, anon, authenticated, service_role;

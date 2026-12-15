@@ -1,6 +1,6 @@
 import { usePullToRefresh } from './utils/usePullToRefresh';
 import { variantChoices } from './lib/catalogOptions';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   PageType,
   Product,
@@ -27,6 +27,8 @@ import { QuickBuyModal } from './components/QuickBuyModal';
 import { CartDrawer } from './components/CartDrawer';
 import { WhatsAppFloat } from './components/WhatsAppFloat';
 import { MAX_CART_QUANTITY } from './lib/stockCheck';
+import { normalizeStoredCart, reconcileCartWithProducts } from './lib/cartStorage';
+import { applyPageSeo } from './lib/seo';
 
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
@@ -37,6 +39,17 @@ import { ShippingPage } from './pages/ShippingPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { WishlistPage } from './pages/WishlistPage';
 import { ProductsSkeleton } from './components/ProductsSkeleton';
+
+const VALID_PAGES: PageType[] = ['home', 'catalog', 'product', 'checkout', 'about', 'shipping', 'contacts', 'privacy', 'wishlist'];
+const VALID_CATEGORIES: (ProductCategory | 'all')[] = ['all', 'girls', 'boys', 'babies', 'accessories'];
+
+function parsePage(value: string | null): PageType | null {
+  return value && (VALID_PAGES as string[]).includes(value) ? (value as PageType) : null;
+}
+
+function parseCategory(value: string | null): ProductCategory | 'all' {
+  return value && (VALID_CATEGORIES as string[]).includes(value) ? (value as ProductCategory | 'all') : 'all';
+}
 
 export default function App() {
   const [activePage, setActivePage] = useState<PageType>('home');
@@ -54,42 +67,49 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsUsingFallback, setProductsUsingFallback] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const initialRouteRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const reportLoadError = (message: string) => {
+      if (cancelled) return;
+      setLoadError((current) => current.includes(message) ? current : [current, message].filter(Boolean).join(' '));
+    };
 
     const loadProducts = async () => {
       if (refreshVersion === 0) setProductsLoading(true);
+      setLoadError('');
+
+      if (!isSupabaseConfigured) {
+        setProducts(PRODUCTS);
+        setProductsUsingFallback(true);
+        setCartItems((current) => reconcileCartWithProducts(current, PRODUCTS));
+        setWishlistIds((current) => current.filter((id) => PRODUCTS.some((product) => product.id === id)));
+        setProductsLoading(false);
+        setRefreshing(false);
+        return;
+      }
 
       try {
         const fetched = await fetchProductsFromSupabase();
 
         if (cancelled) return;
 
-        const demo = !isSupabaseConfigured;
-        setProducts(demo ? PRODUCTS : fetched);
-        setProductsUsingFallback(demo);
-        if (!demo) {
-          const byId = new Map(fetched.map((product) => [product.id, product]));
-          setCartItems((current) => current.flatMap((item) => {
-            const product = byId.get(item.product.id);
-            return product ? [{ ...item, product }] : [];
-          }));
-        }
+        setProducts(fetched);
+        setProductsUsingFallback(false);
+        setCartItems((current) => reconcileCartWithProducts(current, fetched));
+        setWishlistIds((current) => current.filter((id) => fetched.some((product) => product.id === id)));
       } catch (error) {
         console.error('Failed to load products from Supabase:', error);
 
         if (cancelled) return;
 
         if (refreshVersion === 0) {
-          setProducts(isSupabaseConfigured ? [] : PRODUCTS);
-          setProductsUsingFallback(!isSupabaseConfigured);
+          setProducts([]);
+          setProductsUsingFallback(false);
         }
-        addToast(
-          'Не удалось загрузить каталог',
-          'Попробуйте обновить страницу позже.',
-          'info'
-        );
+        reportLoadError('Не удалось загрузить каталог.');
       } finally {
         if (!cancelled) {
           setProductsLoading(false);
@@ -98,17 +118,18 @@ export default function App() {
       }
     };
 
-    loadProducts();
+    void loadProducts();
     if (isSupabaseConfigured) {
       fetchProductCollections().then((rows) => {
         if (!cancelled) setCollections(rows);
       }).catch(() => {
-        if (!cancelled) addToast('Не удалось загрузить коллекции', 'Попробуйте обновить страницу позже.', 'info');
+        reportLoadError('Не удалось загрузить коллекции.');
       });
       fetchPublishedShopLooks().then((rows) => {
         if (!cancelled) setShopLooks(rows);
       }).catch((err) => {
         console.error('Failed to load shop looks:', err);
+        reportLoadError('Не удалось загрузить образы.');
       });
     }
 
@@ -120,13 +141,17 @@ export default function App() {
 
   // Browser History & URL synchronization (Back / Forward button support)
   useEffect(() => {
-    // 1. Initial parse on load/refresh
+    if (productsLoading) return;
     const params = new URLSearchParams(window.location.search);
-    const productId = params.get('product');
-    const pageParam = params.get('page') as PageType | null;
-    const catParam = params.get('cat') as ProductCategory | null;
+    const routeKey = `${params.get('product') ?? ''}|${params.get('page') ?? ''}|${params.get('cat') ?? ''}`;
+    if (initialRouteRef.current === routeKey) return;
+    initialRouteRef.current = routeKey;
 
-    if (productId && !productsLoading) {
+    const productId = params.get('product');
+    const pageParam = parsePage(params.get('page'));
+    const catParam = parseCategory(params.get('cat'));
+
+    if (productId) {
       const found = products.find((p) => p.id === productId);
       if (found) {
         setSelectedProduct(found);
@@ -138,22 +163,23 @@ export default function App() {
       return;
     }
 
-    if (pageParam) {
+    if (pageParam && pageParam !== 'product') {
       setActivePage(pageParam);
-      if (pageParam === 'catalog' && catParam) {
-        setActiveCategory(catParam);
-      }
+      if (pageParam === 'catalog') setActiveCategory(catParam);
+    } else if (pageParam === 'product') {
+      setSelectedProduct(null);
+      setActivePage('catalog');
     }
   }, [products, productsLoading]);
 
   useEffect(() => {
-    // 2. Listen to browser Back / Forward (popstate) navigation
     const handlePopState = (event: PopStateEvent) => {
-      const state = event.state;
+      const state = event.state as { productId?: string; page?: string; category?: string } | null;
       const params = new URLSearchParams(window.location.search);
       const productId = state?.productId || params.get('product');
-      const page = (state?.page || params.get('page') || 'home') as PageType;
-      const category = (state?.category || params.get('cat') || 'all') as ProductCategory | 'all';
+      const pageParam = state?.page || params.get('page');
+      const parsedPage = parsePage(pageParam) ?? 'home';
+      const category = parseCategory(state?.category || params.get('cat'));
 
       if (productId && products.length > 0) {
         const found = products.find((p) => p.id === productId);
@@ -165,8 +191,8 @@ export default function App() {
       }
 
       setSelectedProduct(null);
-      setActivePage(page);
-      if (page === 'catalog') {
+      setActivePage(parsedPage === 'product' ? 'catalog' : parsedPage);
+      if (parsedPage === 'catalog') {
         setActiveCategory(category);
       }
     };
@@ -202,7 +228,7 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem('amina_cart');
-      return saved ? JSON.parse(saved) : [];
+      return saved ? normalizeStoredCart(JSON.parse(saved)) : [];
     } catch {
       return [];
     }
@@ -211,9 +237,10 @@ export default function App() {
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('amina_wishlist');
-      return saved ? JSON.parse(saved) : ['ak-001', 'ak-004'];
+      const parsed: unknown = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string' && id.length > 0) : [];
     } catch {
-      return ['ak-001', 'ak-004'];
+      return [];
     }
   });
 
@@ -516,6 +543,31 @@ export default function App() {
       wishlistIds.includes(product.id)
   );
 
+  const handleCatalogCategoryChange = (category: ProductCategory | 'all') => {
+    setActiveCategory(category);
+    if (activePage !== 'catalog') return;
+    const params = new URLSearchParams(window.location.search);
+    if (category === 'all') params.delete('cat');
+    else params.set('cat', category);
+    const query = params.toString();
+    window.history.pushState(
+      { page: 'catalog', category, productId: null },
+      '',
+      query ? `?${query}` : window.location.pathname,
+    );
+  };
+
+  useEffect(() => {
+    const titleProduct = activePage === 'product' ? selectedProduct : null;
+    applyPageSeo({
+      page: activePage,
+      product: titleProduct,
+      category: activePage === 'catalog' ? activeCategory : undefined,
+      path: window.location.pathname,
+      search: window.location.search,
+    });
+  }, [activePage, activeCategory, selectedProduct]);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F1E5] text-[#4A3A0B] font-sans antialiased selection:bg-[#E2A69B] selection:text-white">
       {/* Header */}
@@ -524,13 +576,25 @@ export default function App() {
         onNavigate={handleNavigate}
         cartCount={cartCount}
         cartTotal={cartTotal}
-        wishlistCount={wishlistIds.length}
+        wishlistCount={wishlistProducts.length}
         onOpenCart={() => setCartDrawerOpen(true)}
         products={catalogProducts}
         onSelectProduct={handleSelectProduct}
       />
 
       {refreshing && <p role="status" className="p-2 text-center text-xs">Обновляем витрину…</p>}
+      {loadError && (
+        <div role="alert" className="mx-auto mt-3 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8D1CD] bg-[#FCE9E7] px-4 py-3 text-xs text-[#A14D46]">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setRefreshVersion((version) => version + 1)}
+            className="min-h-[36px] rounded-full bg-white px-3.5 py-1.5 font-semibold underline"
+          >
+            Повторить
+          </button>
+        </div>
+      )}
       {/* Main Content */}
       <main className="flex-1">
         {productsLoading && (activePage === 'home' || activePage === 'catalog' || activePage === 'wishlist') ? (
@@ -543,7 +607,7 @@ export default function App() {
             products={products.filter((product) => product.showOnHome !== false)}
             allProducts={products}
             looks={shopLooks}
-            allowOfflineLooks={!isSupabaseConfigured}
+            allowOfflineLooks
             onNavigateToCatalog={(category) =>
               handleNavigate('catalog', category)
             }
@@ -562,6 +626,7 @@ export default function App() {
             products={products}
             collections={collections}
             initialCategory={activeCategory}
+            onCategoryChange={handleCatalogCategoryChange}
             onOpenQuickView={(product) =>
               setQuickViewProduct(product)
             }
@@ -618,6 +683,9 @@ export default function App() {
             onClearCart={handleClearCart}
             onNavigateHome={() =>
               handleNavigate('home')
+            }
+            onNavigateToCatalog={() =>
+              handleNavigate('catalog')
             }
             promoCode={promoCode}
             promoDiscount={promoDiscount}
@@ -688,14 +756,15 @@ export default function App() {
           color,
           size,
           quantity
-        ) =>
+        ) => {
+          setQuickViewProduct(null);
           setQuickBuyItem({
             product,
             color,
             size,
             quantity,
-          })
-        }
+          });
+        }}
       />
 
       {/* Size Chart Modal */}

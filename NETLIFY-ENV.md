@@ -10,6 +10,7 @@ Do not put secret values in `.env`, `VITE_*`, Git, screenshots, or chat.
 | `VITE_SUPABASE_URL` | Project URL for the Amina Kids Supabase project |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Project publishable key; never the service-role key |
 | `VITE_TURNSTILE_SITE_KEY` | Public sitekey for the Cloudflare Turnstile widget |
+| `VITE_SITE_URL` | Optional public canonical site URL for SEO metadata; defaults to `https://aminakids.netlify.app` |
 
 ## Netlify Function variables — server-only secrets
 

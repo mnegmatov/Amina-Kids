@@ -5,6 +5,7 @@ import { X, Heart, ShoppingBag, ShieldCheck, Truck, Check, ChevronLeft, ChevronR
 import { formatPrice } from '../utils/format';
 import { isCatalogIllustration } from '../data/catalogImages';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface ProductModalProps {
@@ -23,10 +24,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   onAddToCart,
   onToggleWishlist,
   isWishlisted,
-  onOpenSizeChart: _onOpenSizeChart,
+  onOpenSizeChart,
   onOpenQuickBuy,
 }) => {
+  const dialogRef = useRef<HTMLDivElement>(null);
   useBodyScrollLock(!!product);
+  useFocusTrap(!!product, dialogRef, onClose);
 
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -44,18 +47,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setAdded(false);
     }
   }, [product]);
-
-  // Keyboard escape listener
-  useEffect(() => {
-    if (!product) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [product, onClose]);
 
   const choices = product && selectedColor ? variantChoices(product, selectedColor) : [];
   const availableStock = choices.find(({ size }) => size === selectedSize)?.stock ?? 0;
@@ -112,6 +103,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
           {/* Modal Container */}
           <motion.div
+            ref={dialogRef}
             initial={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}
             animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
             exit={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}
@@ -275,6 +267,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             <div className="mb-4">
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <span className="font-semibold text-[#33261D]">Размер</span>
+                <button
+                  type="button"
+                  onClick={onOpenSizeChart}
+                  className="text-[11px] font-semibold text-[#A14D46] underline underline-offset-2 cursor-pointer"
+                >
+                  Таблица размеров
+                </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {choices.map(({ size: s, stock, age }) => (

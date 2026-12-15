@@ -1,4 +1,4 @@
-import {StrictMode, Suspense, lazy} from 'react';
+import {Component, StrictMode, Suspense, lazy, type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import './index.css';
 
@@ -16,10 +16,44 @@ const ReviewInvitePage = lazy(() => import('./pages/ReviewInvitePage.tsx'));
 const App = lazy(() => import('./App.tsx'));
 const AdminApp = lazy(() => import('./admin/AdminApp.tsx'));
 
+class AppErrorBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
+  props: Readonly<{ children: ReactNode }>;
+
+  constructor(props: {children: ReactNode}) {
+    super(props);
+    this.props = props;
+  }
+
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div role="alert" style={{minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center', background: '#F7F1E5', color: '#4A3A0B', fontFamily: 'sans-serif'}}>
+          <div style={{maxWidth: '420px'}}>
+            <h1 style={{fontSize: '24px', marginBottom: '12px'}}>Не удалось загрузить страницу</h1>
+            <p style={{fontSize: '14px', color: '#7A695D', marginBottom: '16px'}}>Проверьте соединение с интернетом и попробуйте обновить страницу.</p>
+            <button type="button" onClick={() => window.location.reload()} style={{minHeight: '44px', padding: '10px 20px', border: 0, borderRadius: '999px', background: '#4A3A0B', color: '#F7F1E5', cursor: 'pointer'}}>
+              Обновить
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Suspense fallback={null}>
-      {isAdminRoute ? <AdminApp /> : window.location.pathname === '/review' ? <ReviewInvitePage /> : <App />}
-    </Suspense>
+    <AppErrorBoundary>
+      <Suspense fallback={<div role="status" style={{minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#4A3A0B', background: '#F7F1E5', fontFamily: 'sans-serif'}}>Загружаем AMINA KIDS…</div>}>
+        {isAdminRoute ? <AdminApp /> : window.location.pathname === '/review' ? <ReviewInvitePage /> : <App />}
+      </Suspense>
+    </AppErrorBoundary>
   </StrictMode>,
 );

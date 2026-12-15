@@ -59,7 +59,7 @@ export function productAgeBands(product: Product): AgeBand[] {
 
 export function imagesForColor(product: Product, color: ProductColor): string[] {
   const galleries = product.catalogDetails?.galleries;
-  if (!galleries?.length) return !product.colors.length || product.colors[0]?.name === color.name ? product.images : [];
+  if (!galleries?.length) return product.images;
   return galleries.find((gallery) => gallery.color === color.name)?.images ?? [];
 }
 

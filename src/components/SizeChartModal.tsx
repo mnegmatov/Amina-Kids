@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Ruler, Sparkles, UserCheck } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface SizeChartModalProps {
@@ -19,18 +20,10 @@ interface SizeRow {
 export const SizeChartModal: React.FC<SizeChartModalProps> = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState<'baby' | 'kids'>('kids');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useBodyScrollLock(isOpen);
-
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  useFocusTrap(isOpen, dialogRef, onClose);
 
   const babySizes: SizeRow[] = [
     { size: '56', age: '0 - 1 мес', height: '51 - 56 см', chest: '36 - 38 см' },
@@ -74,6 +67,7 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({ isOpen, onClose 
 
           {/* Modal Container */}
           <motion.div
+            ref={dialogRef}
             initial={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}
             animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
             exit={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}

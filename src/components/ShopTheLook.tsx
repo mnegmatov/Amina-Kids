@@ -290,7 +290,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
                   type="button"
                   onClick={() => setPopoverOpen(false)}
                   aria-label="Скрыть карточку образа"
-                  className="w-5 h-5 -mr-1 -mt-0.5 rounded-full flex items-center justify-center text-[#7A695D] hover:text-[#4A3A0B] hover:bg-[#FAF6F0] transition-colors shrink-0 cursor-pointer"
+                  className="w-7 h-7 -mr-1 -mt-0.5 rounded-full flex items-center justify-center text-[#7A695D] hover:text-[#4A3A0B] hover:bg-[#FAF6F0] transition-colors shrink-0 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -320,7 +320,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
                       title={col.name}
                       aria-label={`Выбрать цвет: ${col.name}`}
                       aria-pressed={isColActive}
-                      className="w-4 h-4 rounded-full flex items-center justify-center cursor-pointer"
+                      className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
                     >
                       <span
                         className={`w-2.5 h-2.5 rounded-full border block transition-transform ${
@@ -497,6 +497,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
             }}
             className="w-full h-full object-cover object-center select-none"
             loading="eager"
+            fetchPriority="high"
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#FAF6F0] text-[#C88B80]">

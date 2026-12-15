@@ -74,9 +74,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && e.currentTarget === e.target) handleCardClick();
+        if ((e.key === 'Enter' || e.key === ' ') && e.currentTarget === e.target) {
+          if (e.key === ' ') e.preventDefault();
+          handleCardClick();
+        }
       }}
-      aria-label={`Товар: ${product.name}, цена: ${formatPrice(product.price)} сомони`}
+      aria-label={`Товар: ${product.name}, ${formatPrice(product.price)} с., В корзину`}
     >
       {/* Image Container with 4:5 aspect ratio */}
       <div
@@ -164,10 +167,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     }}
                     aria-pressed={isSelected}
                     title={color.name}
-                    className="w-5 h-5 flex items-center justify-center cursor-pointer rounded-full shrink-0"
+                    className="w-6 h-6 flex items-center justify-center cursor-pointer rounded-full shrink-0"
                     aria-label={`Выбрать цвет: ${color.name}`}
                   >
-                    <span className="relative w-2.5 h-2.5 rounded-full block">
+                    <span className="relative w-3 h-3 rounded-full block">
                       {isSelected && (
                         <motion.span
                           layoutId={`swatch-ring-${product.id}`}
@@ -189,9 +192,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
 
           {/* Title */}
-          <h4 className="text-[13px] sm:text-sm font-semibold text-[#4A3A0B] group-hover:text-[#C88B80] transition-colors line-clamp-1">
+          <h3 className="text-[13px] sm:text-sm font-semibold text-[#4A3A0B] group-hover:text-[#C88B80] transition-colors line-clamp-1">
             {product.name}
-          </h4>
+          </h3>
 
           <ProductRating rating={product.rating} count={product.reviewsCount} />
 

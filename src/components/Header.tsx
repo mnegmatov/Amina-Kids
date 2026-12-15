@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
+import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface HeaderProps {
@@ -43,8 +44,15 @@ export const Header: React.FC<HeaderProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchDialogRef = useRef<HTMLDivElement>(null);
+  const mobileMenuRef = useRef<HTMLElement>(null);
 
   useBodyScrollLock(mobileMenuOpen || searchOpen);
+  useFocusTrap(searchOpen, searchDialogRef, () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  });
+  useFocusTrap(mobileMenuOpen, mobileMenuRef, () => setMobileMenuOpen(false));
 
   // Focus search input when opened
   useEffect(() => {
@@ -52,24 +60,6 @@ export const Header: React.FC<HeaderProps> = ({
       setTimeout(() => searchInputRef.current?.focus(), 50);
     }
   }, [searchOpen]);
-
-  // Handle Escape key for both search and mobile drawer
-  useEffect(() => {
-    if (!searchOpen && !mobileMenuOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (searchOpen) {
-          setSearchOpen(false);
-          setSearchQuery('');
-        }
-        if (mobileMenuOpen) {
-          setMobileMenuOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchOpen, mobileMenuOpen]);
 
   // Close mobile drawer on desktop resize
   useEffect(() => {
@@ -168,7 +158,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="cursor-pointer flex items-center gap-2 sm:gap-2.5 group select-none py-1"
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && onNavigate('home')}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onNavigate('home'); } }}
             aria-label="AMINA KIDS на главную"
           >
             <img
@@ -295,6 +285,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                 />
                 <motion.div
+                  ref={searchDialogRef}
                   initial={{ opacity: 0, scale: 0.96, y: -10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: -10 }}
@@ -308,6 +299,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <input
                       ref={searchInputRef}
                       type="search"
+                      aria-label="Поиск по названию или категории"
                       placeholder="Поиск по названию или категории..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -369,6 +361,12 @@ export const Header: React.FC<HeaderProps> = ({
                         <div
                           key={product.id}
                           onClick={() => handleProductSearchClick(product)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              handleProductSearchClick(product);
+                            }
+                          }}
                           className="py-3 px-2.5 sm:px-3 flex items-center justify-between hover:bg-[#F8EBE8]/40 rounded-xl cursor-pointer transition-colors group"
                           role="button"
                           tabIndex={0}
@@ -427,6 +425,7 @@ export const Header: React.FC<HeaderProps> = ({
 
                 {/* Drawer Panel */}
                 <motion.aside
+                  ref={mobileMenuRef}
                   initial={{ transform: 'translateX(-100%)' }}
                   animate={{ transform: 'translateX(0%)' }}
                   exit={{ transform: 'translateX(-100%)' }}

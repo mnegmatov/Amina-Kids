@@ -51,7 +51,9 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+        <div>
+          <h2 className="sr-only">Список избранных товаров</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
           {wishlistProducts.map((product) => (
             <ProductCard
               key={product.id}
@@ -63,6 +65,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
               onSelectProduct={onSelectProduct}
             />
           ))}
+          </div>
         </div>
       )}
     </div>

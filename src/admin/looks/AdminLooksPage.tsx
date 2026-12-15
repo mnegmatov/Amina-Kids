@@ -329,7 +329,7 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
         image_width: nextWidth,
         image_height: nextHeight,
         is_published: isPublished,
-        is_active: isActive,
+        is_active: isPublished && isActive,
         sort_order: sortOrder,
         pins: pins.map((pin, idx) => ({
           id: pin.id,
@@ -615,15 +615,20 @@ export const AdminLooksPage: React.FC<AdminLooksPageProps> = ({ user }) => {
                     type="checkbox"
                     className="h-4 w-4 accent-[#4A3A0B]"
                     checked={isPublished}
-                    onChange={(e) => setIsPublished(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsPublished(checked);
+                      if (!checked) setIsActive(false);
+                    }}
                   />
                   <span>Опубликовать</span>
                 </label>
-                <label className="inline-flex items-center gap-2 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] px-3.5 py-2 text-xs font-semibold text-[#4A3A0B] cursor-pointer">
+                <label className={`inline-flex items-center gap-2 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] px-3.5 py-2 text-xs font-semibold text-[#4A3A0B] ${isPublished ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}>
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-[#4A3A0B]"
-                    checked={isActive}
+                    checked={isActive && isPublished}
+                    disabled={!isPublished}
                     onChange={(e) => setIsActive(e.target.checked)}
                   />
                   <span>Активный на главной</span>

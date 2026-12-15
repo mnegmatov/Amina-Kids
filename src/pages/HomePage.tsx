@@ -103,6 +103,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* 2. Tactile Age & Height Capsule Selector + 4-Card Showcase */}
       <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-7 sm:mt-9">
+        <h2 className="sr-only">Популярные модели AMINA KIDS</h2>
         <div className="flex justify-center mb-6 sm:mb-7">
           <div
             className="inline-flex items-center gap-1 p-1 bg-[#F2E9DB]/90 rounded-full border border-[#E6DDD0] shadow-2xs overflow-x-auto max-w-full no-scrollbar"

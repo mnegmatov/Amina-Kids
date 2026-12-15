@@ -4,6 +4,17 @@
 begin;
 
 do $$
+begin
+  if has_function_privilege('anon', 'public.create_order_secure(text,text,text,text,text,text,text,text,text,jsonb)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.create_order_secure(text,text,text,text,text,text,text,text,text,jsonb)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.create_order_secure(text,text,text,text,text,text,text,text,text,jsonb,uuid,numeric)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.create_order_secure(text,text,text,text,text,text,text,text,text,jsonb,uuid,numeric)', 'EXECUTE') then
+    raise exception 'Legacy checkout overload is publicly executable after store upgrades';
+  end if;
+end;
+$$;
+
+do $$
 declare
   v_suffix text := replace(gen_random_uuid()::text, '-', '');
   v_product text := 'qa-' || v_suffix;

@@ -16,6 +16,7 @@ interface CheckoutPageProps {
   cartItems: CartItem[];
   onClearCart: () => void;
   onNavigateHome: () => void;
+  onNavigateToCatalog: () => void;
   promoCode: string;
   promoDiscount: PromoDiscount | null;
   promoNeedsPhone: boolean;
@@ -27,6 +28,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   cartItems,
   onClearCart,
   onNavigateHome,
+  onNavigateToCatalog,
   promoCode,
   promoDiscount,
   promoNeedsPhone,
@@ -94,6 +96,49 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const discountAmount = quote?.discountAmount ?? previewDiscount;
   const deliveryFee = quote?.deliveryAmount ?? previewDelivery;
   const grandTotal = quote?.totalAmount ?? Math.round((previewNet + previewDelivery) * 100) / 100;
+
+  const validateContacts = (): string => {
+    const emailValid = /\S+@\S+\.\S+/.test(formData.email.trim());
+    const phoneDigits = normalizePhoneNumber(formData.phone).replace(/\D/g, '');
+    if (!formData.fullName.trim()) return 'Укажите имя и фамилию получателя';
+    if (!formData.phone.trim() || phoneDigits.length < 7) return 'Укажите корректный номер телефона (не менее 7 цифр)';
+    if (!emailValid) return 'Укажите корректный email для отправки чека';
+    return '';
+  };
+
+  const validateDelivery = (): string => {
+    if (formData.deliveryMethod === 'showroom') return '';
+    if (!formData.city.trim()) return 'Укажите город или населённый пункт доставки';
+    if (formData.deliveryMethod === 'courier' && !formData.address.trim()) return 'Укажите адрес доставки';
+    return '';
+  };
+
+  const goToStep = (target: 1 | 2 | 3) => {
+    if (submitting) return;
+    if (target === 1) {
+      setStep(1);
+      return;
+    }
+    const contactMessage = validateContacts();
+    if (contactMessage) {
+      setStep(1);
+      setStep1Error(contactMessage);
+      return;
+    }
+    setStep1Error('');
+    if (target === 2) {
+      setStep(2);
+      return;
+    }
+    const deliveryMessage = validateDelivery();
+    if (deliveryMessage) {
+      setStep(2);
+      setSubmitError(deliveryMessage);
+      return;
+    }
+    setSubmitError('');
+    setStep(3);
+  };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,8 +246,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <h2 className="text-xl font-bold text-[#33261D]">Корзина пуста</h2>
         <p className="text-xs text-[#7A695D]">Добавьте товары в корзину, чтобы перейти к оформлению заказа</p>
         <button
-          onClick={onNavigateHome}
-          className="min-h-[44px] px-6 py-3 bg-[#E2A69B] text-white text-xs font-bold rounded-xl cursor-pointer"
+          onClick={onNavigateToCatalog}
+          className="min-h-[44px] px-6 py-3 bg-[#A14D46] text-white text-xs font-bold rounded-xl cursor-pointer"
         >
           В каталог
         </button>
@@ -221,12 +266,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       <div className="flex items-center justify-between max-w-xl mx-auto bg-white p-2.5 sm:p-3.5 rounded-2xl border border-[#E8E0D5] shadow-xs">
         <button
           type="button"
-          onClick={() => setStep(1)}
-          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors cursor-pointer ${
-            step >= 1 ? 'text-[#E2A69B]' : 'text-gray-400'
+          disabled={submitting}
+          onClick={() => goToStep(1)}
+          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+            step >= 1 ? 'text-[#A14D46]' : 'text-gray-400'
           }`}
         >
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 1 ? 'bg-[#F8EBE8] text-[#E2A69B]' : 'bg-gray-100 text-gray-400'}`}>
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 1 ? 'bg-[#F8EBE8] text-[#A14D46]' : 'bg-gray-100 text-gray-400'}`}>
             1
           </span>
           <span className="hidden sm:inline">Контакты</span>
@@ -234,18 +280,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-300 shrink-0" />
         <button
           type="button"
-          onClick={() => {
-            const emailValid = /\S+@\S+\.\S+/.test(formData.email.trim());
-            const phoneValid = normalizePhoneNumber(formData.phone).replace(/\D/g, '').length >= 7;
-            if (formData.fullName.trim() && phoneValid && emailValid) {
-              setStep(2);
-            }
-          }}
-          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors ${
-            step >= 2 ? 'text-[#E2A69B]' : 'text-gray-400'
+          disabled={submitting}
+          onClick={() => goToStep(2)}
+          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors disabled:opacity-50 ${
+            step >= 2 ? 'text-[#A14D46]' : 'text-gray-400'
           }`}
         >
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 2 ? 'bg-[#F8EBE8] text-[#E2A69B]' : 'bg-gray-100 text-gray-400'}`}>
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 2 ? 'bg-[#F8EBE8] text-[#A14D46]' : 'bg-gray-100 text-gray-400'}`}>
             2
           </span>
           <span className="hidden sm:inline">Доставка</span>
@@ -253,18 +294,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-300 shrink-0" />
         <button
           type="button"
-          onClick={() => {
-            const emailValid = /\S+@\S+\.\S+/.test(formData.email.trim());
-            const phoneValid = normalizePhoneNumber(formData.phone).replace(/\D/g, '').length >= 7;
-            if (formData.fullName.trim() && phoneValid && emailValid) {
-              setStep(3);
-            }
-          }}
-          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors ${
-            step >= 3 ? 'text-[#E2A69B]' : 'text-gray-400'
+          disabled={submitting}
+          onClick={() => goToStep(3)}
+          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors disabled:opacity-50 ${
+            step >= 3 ? 'text-[#A14D46]' : 'text-gray-400'
           }`}
         >
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 3 ? 'bg-[#F8EBE8] text-[#E2A69B]' : 'bg-gray-100 text-gray-400'}`}>
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 3 ? 'bg-[#F8EBE8] text-[#A14D46]' : 'bg-gray-100 text-gray-400'}`}>
             3
           </span>
           <span className="hidden sm:inline">Оплата</span>
@@ -275,6 +311,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         {/* Form Column */}
         <div className="lg:col-span-2 bg-white p-5 sm:p-8 rounded-3xl border border-[#E8E0D5] shadow-sm">
           <form onSubmit={handleSubmitOrder} className="space-y-6">
+            {submitError && (
+              <div role="alert" className="w-full flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 animate-fade-in">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <p className="text-[11px] font-medium leading-relaxed">{submitError}</p>
+              </div>
+            )}
             {/* STEP 1: Contacts */}
             {step === 1 && (
               <div className="space-y-4 animate-fade-in">
@@ -284,8 +326,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#33261D] mb-1.5">Имя и Фамилия *</label>
+                    <label htmlFor="checkout-full-name" className="block text-xs font-semibold text-[#33261D] mb-1.5">Имя и Фамилия *</label>
                     <input
+                      id="checkout-full-name"
                       type="text"
                       required
                       autoComplete="name"
@@ -297,8 +340,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#33261D] mb-1.5">Телефон *</label>
+                    <label htmlFor="checkout-phone" className="block text-xs font-semibold text-[#33261D] mb-1.5">Телефон *</label>
                     <input
+                      id="checkout-phone"
                       type="tel"
                       required
                       inputMode="tel"
@@ -312,8 +356,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#33261D] mb-1.5">Email для чека *</label>
+                  <label htmlFor="checkout-email" className="block text-xs font-semibold text-[#33261D] mb-1.5">Email для чека *</label>
                   <input
+                    id="checkout-email"
                     type="email"
                     required
                     inputMode="email"
@@ -329,16 +374,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const emailValid = /\S+@\S+\.\S+/.test(formData.email.trim());
-                      const phoneDigits = normalizePhoneNumber(formData.phone).replace(/\D/g, '');
-                      if (!formData.fullName.trim()) {
-                        setStep1Error('Укажите имя и фамилию получателя');
-                      } else if (!formData.phone.trim() || phoneDigits.length < 7) {
-                        setStep1Error('Укажите корректный номер телефона (не менее 7 цифр)');
-                      } else if (!emailValid) {
-                        setStep1Error('Укажите корректный email для отправки чека');
+                      const message = validateContacts();
+                      if (message) {
+                        setStep1Error(message);
                       } else {
                         setStep1Error('');
+                        setSubmitError('');
                         setStep(2);
                       }
                     }}
@@ -435,9 +476,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStep(3)}
-                    disabled={formData.deliveryMethod !== 'showroom' && (!formData.city.trim()
-                      || (formData.deliveryMethod === 'courier' && !formData.address.trim()))}
+                    onClick={() => {
+                      const message = validateDelivery();
+                      if (message) setSubmitError(message);
+                      else { setSubmitError(''); setStep(3); }
+                    }}
+                    disabled={Boolean(validateDelivery())}
                     className="min-h-[48px] px-6 py-2.5 bg-[#E2A69B] text-white text-xs font-bold uppercase tracking-wider rounded-2xl hover:bg-[#C88B80] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-1.5"
                   >
                     <span>Далее к оплате</span>
@@ -522,12 +566,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       Сумма заказа изменилась. Подтвердите новый итог {formatOrderAmount(quote.totalAmount)} сомони.
                     </p>
                   )}
-                  {submitError && (
-                    <div className="w-full flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 animate-fade-in">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <p className="text-[11px] font-medium leading-relaxed">{submitError}</p>
-                    </div>
-                  )}
+
                 </div>
               </div>
             )}
