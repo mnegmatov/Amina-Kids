@@ -531,10 +531,12 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 mobileGridCols === 1 ? 'grid-cols-1' : 'grid-cols-2'
               } sm:grid-cols-2 lg:grid-cols-3`}
             >
-              {filteredProducts.map((product) => (
+              {filteredProducts.map((product, index) => (
                 <ProductCard
                   key={product.id}
                   product={product}
+                  priority={index === 0}
+                  imageSizes={mobileGridCols === 1 ? '(max-width: 640px) 92vw, (max-width: 1024px) 44vw, 320px' : '(max-width: 640px) 44vw, (max-width: 1024px) 44vw, 320px'}
                   onOpenQuickView={onOpenQuickView}
                   onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz)}
                   onToggleWishlist={onToggleWishlist}
