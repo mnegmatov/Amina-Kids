@@ -22,8 +22,8 @@ function cleanEnv(extra: Record<string, string> = {}) {
   return { ...env, ...extra };
 }
 
-function run(args: string[], env: Record<string, string>) {
-  return spawnSync(process.execPath, [guard, ...args], { encoding: 'utf8', env });
+function run(args: string[], env: Record<string, string>, cwd = root) {
+  return spawnSync(process.execPath, [guard, ...args], { encoding: 'utf8', env, cwd });
 }
 
 describe('Public secret guard', () => {
@@ -87,6 +87,21 @@ describe('Public secret guard', () => {
       const result = run(['--files', dir], cleanEnv());
       assert.equal(result.status, 1);
       assert.match(result.stderr, /legacy service_role JWT/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('checks production dotenv and redacts a Telegram token', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'amina-secret-guard-'));
+    const token = `123456789:${'T'.repeat(35)}`;
+    try {
+      writeFileSync(join(dir, '.env.production.local'), `VITE_MISC=${token}\n`);
+      const result = run(['--env'], cleanEnv(), dir);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /unexpected public build variable: VITE_MISC/);
+      assert.match(result.stderr, /Telegram bot token/);
+      assert.ok(!result.stderr.includes(token));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

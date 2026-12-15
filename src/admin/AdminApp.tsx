@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAdminAuth } from './useAdminAuth';
 import { navigate } from './navigation';
+import { AdminTotp } from './AdminTotp';
 import { AdminLoginPage } from './AdminLoginPage';
 import { AdminAccessDenied } from './AdminAccessDenied';
 import { AdminDashboard } from './AdminDashboard';
@@ -32,7 +33,7 @@ function usePathname(): string {
 }
 
 export default function AdminApp() {
-  const { status, user } = useAdminAuth();
+  const { status, user, factorId } = useAdminAuth();
   const pathname = usePathname();
   const isOnLoginPath = pathname === LOGIN_PATH || pathname === `${LOGIN_PATH}/`;
 
@@ -50,6 +51,10 @@ export default function AdminApp() {
 
   if (status === 'forbidden') {
     return <AdminAccessDenied email={user?.email} />;
+  }
+
+  if (status === 'mfa-required') {
+    return <main className="mx-auto max-w-md px-4 py-12"><AdminTotp factorId={factorId} /></main>;
   }
 
   if (status === 'signed-out') {

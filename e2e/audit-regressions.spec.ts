@@ -108,7 +108,7 @@ test('direct product link back navigation, stock badge, review retry and product
   await expect(page.getByRole('heading', { name: 'Платье SEO', level: 1 })).toBeVisible();
   await expect(page.getByText('Нет в наличии', { exact: true }).first()).toBeVisible();
   await expect(page).toHaveTitle('Платье SEO — AMINA KIDS');
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${'https://aminakids.netlify.app'}/?product=qa-stock`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://amina-kids.mnegmatov0211.workers.dev/?product=qa-stock');
   const jsonLd = await page.locator('#page-jsonld').evaluate((element) => element.textContent ?? '');
   expect(jsonLd).toContain('"@type":"Product"');
   await page.getByRole('button', { name: 'Назад' }).click();

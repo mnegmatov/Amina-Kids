@@ -6,7 +6,7 @@ import { IMAGE_MANIFEST } from '../data/imageManifest.ts';
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
-const PRIMARY_SITE = 'https://aminakids.netlify.app';
+const PRIMARY_SITE = 'https://amina-kids.mnegmatov0211.workers.dev';
 
 describe('Optimized storefront assets', () => {
   it('ships responsive WebP variants for every local manifest image', () => {
