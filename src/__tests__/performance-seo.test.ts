@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { catalogImageAttributes } from '../lib/images.ts';
 import { IMAGE_MANIFEST } from '../data/imageManifest.ts';
 
 const root = process.cwd();
@@ -24,6 +25,16 @@ describe('Optimized storefront assets', () => {
         assert.ok(statSync(join(root, 'public', variant.url)).size > 0);
       }
     }
+  });
+
+  it('selects responsive versions only for managed catalog photos', () => {
+    const source = 'https://project.supabase.co/storage/v1/object/public/product-images/optimized-v1/0123456789abcdef01234567-acde01234567.webp';
+    const stem = source.slice(0, -5);
+    assert.equal(catalogImageAttributes(source).srcSet, [360, 540, 800]
+      .map((width) => `${stem}-${width}.webp ${width}w`).join(', '));
+    assert.deepEqual(catalogImageAttributes(source.replace('/optimized-v1/', '/original/')), {});
+    assert.deepEqual(catalogImageAttributes(source.replace('project.supabase.co', 'example.com')), {});
+    assert.ok(catalogImageAttributes('/catalog/look-main.jpg').srcSet);
   });
 
   it('keeps the LCP hero and logo light', () => {

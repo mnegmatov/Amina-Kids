@@ -1,5 +1,5 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
-import { imageAttributes } from '../lib/images';
+import { catalogImageAttributes } from '../lib/images';
 import React, { useState } from 'react';
 import { Product, ProductColor } from '../types';
 import { Heart, Check } from 'lucide-react';
@@ -9,6 +9,8 @@ import { AnimatePresence, motion } from 'motion/react';
 
 interface ProductCardProps {
   product: Product;
+  priority?: boolean;
+  imageSizes?: string;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
   onToggleWishlist: (product: Product) => void;
@@ -20,6 +22,8 @@ const FALLBACK_COLOR: ProductColor = { name: 'Базовый', hex: '#F7F1E5' };
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
+  priority = false,
+  imageSizes = '(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 280px',
   onOpenQuickView,
   onAddToCart,
   onToggleWishlist,
@@ -87,11 +91,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         >
           <img
             src={currentImage}
-            {...imageAttributes(currentImage)}
+            {...catalogImageAttributes(currentImage)}
             alt={product.name}
             className="h-full w-full object-cover object-center transition-transform duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03]"
-            sizes="(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 280px"
-            loading="lazy"
+            sizes={imageSizes}
+            loading={priority ? 'eager' : 'lazy'}
+            fetchPriority={priority ? 'high' : undefined}
             decoding="async"
           />
         </button>
