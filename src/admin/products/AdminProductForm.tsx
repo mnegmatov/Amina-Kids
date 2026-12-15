@@ -1,8 +1,9 @@
+import { AgeRangeSlider } from '../../components/AgeRangeSlider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, GripVertical, ImageOff, RotateCcw, Sparkles, Upload } from 'lucide-react';
 
 import { VALID_CATEGORIES, VALID_GENDERS, VALID_AGE_GROUPS } from '../../lib/products';
-import { AGE_OPTIONS, EDITOR_AGE_OPTIONS, LEGACY_AGES, type AgeBand } from '../../lib/catalogOptions';
+import { AGE_OPTIONS, EDITOR_AGE_OPTIONS, LEGACY_AGES, ageBandsForRange, ageRangeForBands, type AgeBand } from '../../lib/catalogOptions';
 import type { ProductCollection } from '../../lib/collections';
 import { formatPrice } from '../../utils/format';
 import { AdminProductHistory } from './AdminProductHistory';
@@ -97,7 +98,7 @@ function initialFields(product?: AdminProductRow, variants?: AdminVariantRow[]) 
     care: product?.care ?? '',
     country: details?.country ?? '',
     packageContents: details?.packageContents ?? '',
-    ageBands: details?.ageBands ?? (details?.sizeAges?.length ? [] : LEGACY_AGES[product?.age_group ?? VALID_AGE_GROUPS[1]] ?? []),
+    ageBands: details?.ageBands,
     sizeAges: details?.sizeAges ?? [],
     defaultColor: details?.defaultColor ?? '',
     images: [
@@ -1069,39 +1070,14 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
               </label>
             </div>
 
-            <fieldset className="rounded-2xl border border-[#EFE7D8] bg-[#FAF6F0]/60 p-4">
-              <legend className="px-2 text-xs font-bold uppercase tracking-[0.08em] text-[#7A695D]">
-                Дополнительные возрастные группы
-              </legend>
-              <div className="flex flex-wrap gap-2.5 mt-1">
-                {EDITOR_AGE_OPTIONS.filter(({ id }) => AGE_OPTIONS.some((option) => option.id === id) || ageBands.includes(id)).map(({ id: ageId, label }) => {
-                  const checked = ageBands.includes(ageId);
-                  return (
-                    <label
-                      key={ageId}
-                      className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                        checked
-                          ? 'bg-[#4A3A0B] border-[#4A3A0B] text-[#F7F1E5]'
-                          : 'bg-white border-[#E6DDD0] text-[#4A3A0B]'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        className={`h-4 w-4 shrink-0 cursor-pointer ${checked ? 'accent-[#E2A69B]' : 'accent-[#4A3A0B]'}`}
-                        checked={checked}
-                        onChange={() =>
-                          setField(
-                            'ageBands',
-                            checked ? ageBands.filter((value) => value !== ageId) : [...ageBands, ageId],
-                          )
-                        }
-                      />
-                      <span>{label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <div className="rounded-2xl border border-[#EFE7D8] bg-[#FAF6F0]/60 px-4 pt-3">
+              <AgeRangeSlider
+                label="Возрастной диапазон товара"
+                value={ageRangeForBands(ageBands ?? (sizeAges.length ? [] : LEGACY_AGES[initialProduct?.age_group ?? ''] ?? []))}
+                onChange={(range) => setField('ageBands', range ? ageBandsForRange(range) : [])}
+                resetLabel="Очистить"
+              />
+            </div>
 
             <div>
               <button

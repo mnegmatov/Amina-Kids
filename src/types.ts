@@ -1,4 +1,4 @@
-import type { AgeBand, CatalogDetails } from './lib/catalogOptions';
+import type { AgeRange, CatalogDetails } from './lib/catalogOptions';
 
 export type Gender = 'girl' | 'boy' | 'unisex' | 'baby';
 export type AgeGroup = '0-2' | '2-5' | '6-10';
@@ -59,7 +59,7 @@ export interface FilterState {
   category: ProductCategory | 'all';
   subcategory: string | 'all';
   gender: Gender | 'all';
-  ageBands: AgeBand[];
+  ageRange: AgeRange | null;
   sizes: string[];
   colors: string[];
   minPrice: number;
