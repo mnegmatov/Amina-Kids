@@ -117,8 +117,26 @@ export function AdminStaffPage({ user }: { user: User | null }) {
     });
     if (error) throw new Error('Не удалось сохранить права сотрудника.');
   }
+  const existing = !editing && members.find(member => member.email.toLowerCase() === email.trim().toLowerCase());
+  function restore(member: StaffMember) {
+    if (!member.removed_at || !name.trim()) return;
+    if (!window.confirm(`Вернуть доступ сотруднику ${member.display_name} (${member.email})? Роль — ${ROLE_LABELS[role]}. Действующий пароль и MFA сохранятся.`)) return;
+    void run(async () => {
+      const { error } = await supabase.rpc('restore_staff', {
+        p_user: member.user_id, p_email: member.email, p_name: name.trim(), p_role: role,
+      });
+      if (error) {
+        await refresh();
+        throw new Error('Не удалось восстановить доступ. Проверьте адрес и состояние аккаунта.');
+      }
+      clearForm();
+      setNotice('Доступ восстановлен. Войдите заново. Если нужен новый пароль, выберите «Сброс пароля».');
+      await refresh();
+    });
+  }
   function save(event: FormEvent) {
     event.preventDefault();
+    if (existing || loading) return;
     void run(async () => {
       if (editing) await update(editing, name.trim(), role, null);
       else {
@@ -137,11 +155,16 @@ export function AdminStaffPage({ user }: { user: User | null }) {
       <form className="grid gap-3 rounded-3xl border border-[#E6DDD0] bg-white p-4 sm:grid-cols-2 sm:p-6" onSubmit={save}>
         <h2 className="font-serif text-xl sm:col-span-2">{editing ? 'Права сотрудника' : 'Новый сотрудник'}</h2>
         <label className="text-xs font-semibold">Имя<input className={field} required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} /></label>
-        {!editing && <label className="text-xs font-semibold">Email<input className={field} type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
+        {!editing && <label className="text-xs font-semibold">Email<input className={field} type="email" onInput={() => setError('')} required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>}
         <label className="text-xs font-semibold">Роль<select aria-label="Роль" className={field} value={role} onChange={(event) => setRole(event.target.value as EmployeeRole)}><RoleOptions /></select></label>
         <p className="self-end text-xs text-[#7A695D]">{role === 'manager' ? 'Каталог, заказы, промокоды и отзывы.' : 'Просмотр заказов и изменение статуса.'}</p>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button type="submit" className={primary} disabled={busy}>{editing ? 'Сохранить права' : 'Создать аккаунт'}</button>
+          {existing ? <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
+            {existing.removed_at ? <>
+              <p role="status">Этот email принадлежит бывшему сотруднику — {existing.display_name}. Если это тот же человек, проверьте имя и роль. История, пароль и MFA сохранятся.</p>
+              <button type="button" className={primary} disabled={busy || loading || !name.trim()} onClick={() => restore(existing)}>Восстановить доступ</button>
+            </> : <p role="status">{existing.role === 'owner' ? 'Это email владельца.' : existing.blocked_at ? 'Сотрудник заблокирован. Нажмите «Разблокировать» в списке ниже.' : 'Сотрудник уже в команде. Для нового пароля выберите «Сброс пароля».'}</p>}
+          </div> : <button type="submit" className={primary} disabled={busy || loading}>{editing ? 'Сохранить права' : 'Создать аккаунт'}</button>}
           {editing && <button type="button" className={button} onClick={clearForm}>Отмена</button>}
         </div>
       </form>
@@ -186,7 +209,7 @@ export function AdminStaffPage({ user }: { user: User | null }) {
           <h2 id="remove-title" className="font-serif text-2xl">Удалить сотрудника?</h2>
           <div id="remove-info" className="space-y-2 text-sm [overflow-wrap:anywhere]">
             <p className="font-semibold">{removing.display_name} · {removing.email}</p>
-            <p>Доступ к панели прекратится сразу. История действий и аккаунт сохранятся. Вернуть доступ через панель будет нельзя.</p>
+            <p>Доступ к панели прекратится сразу. История действий и аккаунт сохранятся. Для восстановления введите тот же email в форме нового сотрудника.</p>
             <p>Для временного отключения выберите блокировку.</p>
           </div>
           {error && <p role="alert" className="text-sm text-[#963E37]">{error}</p>}

@@ -126,6 +126,18 @@ test('preview owner provisions employees and authenticated permissions and audit
       expect.objectContaining({ entity: 'staff', record_id: id, before_values: expect.objectContaining({display_name: 'QA Manager'}) }),
     ]));
     expect((await admin.auth.admin.getUserById(id)).data.user?.id).toBe(id);
+    await page.getByLabel('Имя', { exact: true }).fill('QA Restored');
+    await page.getByLabel('Email', { exact: true }).fill(manager.email.toUpperCase());
+    await page.getByLabel('Роль', { exact: true }).selectOption('seller');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Восстановить доступ' }).click();
+    await expect(card).toContainText('QA Restored');
+    await expect(card).toContainText('Продавец');
+    const oldSession = await manager.db.rpc('get_staff_session');
+    expect(oldSession.data).toMatchObject({ allowed: false, role: 'seller' });
+    expect((await admin.auth.admin.getUserById(id)).data.user?.id).toBe(id);
+    await card.getByRole('button', { name: 'Сброс пароля' }).click();
+    await expect(page.getByLabel('Одноразовая ссылка', { exact: true })).toBeVisible();
     await manager.context.close();
     return;
   }
