@@ -25,9 +25,23 @@ set local role service_role;
 select public.register_staff('b1000000-0000-4000-8000-000000000002','QA manager','manager@example.test','manager','b1000000-0000-4000-8000-000000000001');
 select public.register_staff('b1000000-0000-4000-8000-000000000003','QA seller','seller@example.test','seller','b1000000-0000-4000-8000-000000000001');
 
+reset role;
+delete from auth.mfa_factors where user_id='b1000000-0000-4000-8000-000000000003';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000003',true);
-select set_config('request.jwt.claims','{"aal":"aal1","session_id":"b2000000-0000-4000-8000-000000000003"}',true);
+do $$ begin
+  perform set_config('request.jwt.claims','{"aal":"aal1","amr":[{"method":"otp"}],"session_id":"b2000000-0000-4000-8000-000000000003"}',true);
+  if amina_staff.has_access('orders') then raise exception 'Recovery granted access'; end if;
+  perform set_config('request.jwt.claims','{"aal":"aal1","amr":[{"method":"password"}],"session_id":"b2000000-0000-4000-8000-000000000002"}',true);
+  if amina_staff.has_access('orders') then raise exception 'Wrong session accepted'; end if;
+  perform set_config('request.jwt.claims','{"aal":"aal1","amr":[{"method":"password"}],"session_id":"b2000000-0000-4000-8000-000000000003"}',true);
+  if not amina_staff.has_access('orders') or amina_staff.has_access('catalog') or amina_staff.has_access('staff') then raise exception 'Password role permissions incorrect'; end if;
+end $$;
+reset role;
+insert into auth.mfa_factors(user_id,status) values ('b1000000-0000-4000-8000-000000000003','verified');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000003',true);
+select set_config('request.jwt.claims','{"aal":"aal1","amr":[{"method":"password"}],"session_id":"b2000000-0000-4000-8000-000000000003"}',true);
 do $$ begin
   if exists(select from public.orders where id='b3000000-0000-4000-8000-000000000001') then raise exception 'AAL1 saw orders'; end if;
 end $$;
