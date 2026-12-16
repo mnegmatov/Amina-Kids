@@ -1,3 +1,4 @@
+import { RecordStaffHistory } from '../staff/StaffHistory';
 import { AgeRangeSlider } from '../../components/AgeRangeSlider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Eye, GripVertical, ImageOff, RotateCcw, Sparkles, Upload } from 'lucide-react';
@@ -1105,7 +1106,7 @@ export const AdminProductForm: React.FC<AdminProductFormProps> = ({
           </div>
         )}
 
-        {initialProduct && <AdminProductHistory productId={initialProduct.id} />}
+        {initialProduct && <><RecordStaffHistory entity="products" id={initialProduct.id} /><AdminProductHistory productId={initialProduct.id} /></>}
       <footer className="space-y-2.5 border-t border-[#EFE7D8] pt-4 pb-1">
           {error && (
             <p role="alert" className="rounded-2xl bg-[#FCE9E7] px-3.5 py-2.5 text-xs font-semibold text-[#A14D46]">

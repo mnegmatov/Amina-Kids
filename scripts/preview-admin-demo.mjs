@@ -498,7 +498,7 @@ const server = createServer(async (req, res) => {
   if (pathname === '/auth/v1/user') return sendJson(req, res, 200, adminUser);
   if (pathname === '/auth/v1/logout') return sendJson(req, res, 204, null);
 
-  if (pathname === '/rest/v1/admin_users') return sendJson(req, res, 200, [{ user_id: ADMIN_ID }]);
+  if (pathname === '/rest/v1/rpc/get_staff_session') return sendJson(req, res, 200, { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true });
 
   if (pathname === '/rest/v1/products') return sendJson(req, res, 200, products);
 

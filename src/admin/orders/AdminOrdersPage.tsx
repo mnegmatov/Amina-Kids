@@ -1,3 +1,5 @@
+import { RecordStaffHistory } from '../staff/StaffHistory';
+import { useStaff } from '../staff/staffContext';
 import { AdminSalesHistory } from './AdminSalesHistory';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
@@ -76,6 +78,7 @@ interface AdminOrdersPageProps {
 }
 
 export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
+  const seller = useStaff()?.role === 'seller';
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [items, setItems] = useState<AdminOrderItem[]>([]);
@@ -295,7 +298,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
         </div>
       }
     >
-      <AdminSalesHistory />
+      {!seller && <AdminSalesHistory />}
       <div>
         <div className="flex flex-col sm:flex-row gap-3 mb-5">
           <div className="relative flex-1">
@@ -679,7 +682,8 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
                       </b>
                     </div>
                   </div>
-                  {selectedOrder.status === 'delivered' && (
+                  <RecordStaffHistory entity="orders" id={selectedOrder.id} revision={selectedOrder.status} />
+                  {!seller && selectedOrder.status === 'delivered' && (
                     <OrderReviewInvite key={selectedOrder.id} orderId={selectedOrder.id} />
                   )}
                   {selectedOrder.comment && (
