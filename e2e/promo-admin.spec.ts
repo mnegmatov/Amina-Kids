@@ -69,8 +69,8 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
       await route.fulfill({ json: adminUser });
       return;
     }
-    if (url.pathname === '/rest/v1/admin_users') {
-      await route.fulfill({ json: [{ user_id: ADMIN_ID }] });
+    if (url.pathname === '/rest/v1/rpc/get_staff_session') {
+      await route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
       return;
     }
     if (request.method() === 'GET' && [
@@ -78,6 +78,9 @@ test('admin can create, edit, deactivate and delete a promo code using the curre
     ].includes(url.pathname)) {
       await route.fulfill({ json: [] });
       return;
+    }
+    if (url.pathname === '/rest/v1/rpc/get_record_staff_history') {
+      return route.fulfill({ json: { creator: null, last_change: null, rows: [] } });
     }
     if (url.pathname === '/rest/v1/promo_codes') {
       if (request.method() === 'GET') {

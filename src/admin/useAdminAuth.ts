@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
+import type { StaffSession } from './staff/staffContext';
 import { supabase } from '../lib/supabase';
 
 export type AdminAuthStatus =
   | 'loading'
   | 'signed-out'
   | 'forbidden'
+  | 'mfa-enrollment'
   | 'mfa-required'
   | 'admin';
 
@@ -13,17 +15,9 @@ interface AdminAuthState {
   status: AdminAuthStatus;
   user: User | null;
   factorId?: string;
+  staff?: StaffSession;
 }
 
-/**
- * Tracks the current Supabase Auth session and checks whether that user
- * is present in `public.admin_users`. Access to /admin is only granted
- * when status === 'admin'.
- *
- * Relies entirely on the existing "Admins can view own admin record" RLS
- * policy — a non-admin authenticated user simply gets an empty result
- * back (not an error), which this hook treats as 'forbidden'.
- */
 export function useAdminAuth(): AdminAuthState {
   const [state, setState] = useState<AdminAuthState>({ status: 'loading', user: null });
 
@@ -38,21 +32,10 @@ export function useAdminAuth(): AdminAuthState {
         return;
       }
 
-      const { data, error } = await supabase
-        .from('admin_users')
-        .select('user_id')
-        .eq('user_id', sessionUser.id)
-        .maybeSingle();
-
+      const { data } = await supabase.rpc('get_staff_session');
+      const staff = data as StaffSession | null;
       if (!isMounted || check !== generation) return;
-
-      if (error) {
-        console.error('[Admin] Failed to check admin_users:', error);
-        setState({ status: 'forbidden', user: sessionUser });
-        return;
-      }
-
-      if (!data) {
+      if (!staff?.role) {
         setState({ status: 'forbidden', user: sessionUser });
         return;
       }
@@ -68,7 +51,11 @@ export function useAdminAuth(): AdminAuthState {
           return;
         }
       }
-      setState({ status: 'admin', user: sessionUser });
+      if (!staff.allowed) {
+        setState({ status: factor ? 'forbidden' : 'mfa-enrollment', user: sessionUser });
+        return;
+      }
+      setState({ status: 'admin', user: sessionUser, staff });
     }
 
     supabase.auth.getSession().then(({ data }) => {

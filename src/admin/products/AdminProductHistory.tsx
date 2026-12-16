@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 
 interface ProductChange {
   id: number;
+  actor_name?: string | null;
   actor_id: string | null;
   happened_at: string;
   entity: 'product' | 'variant';
@@ -46,7 +47,7 @@ export function AdminProductHistory({ productId }: { productId: string }) {
     async function load() {
       try {
         const { data, error } = await supabase.from('product_change_log')
-          .select('id, actor_id, happened_at, entity, operation, variant_key, before_values, after_values')
+          .select('id, actor_id, actor_name, happened_at, entity, operation, variant_key, before_values, after_values')
           .eq('product_id', productId).order('happened_at', { ascending: false }).order('id', { ascending: false })
           .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
         if (error) throw error;
@@ -77,7 +78,7 @@ export function AdminProductHistory({ productId }: { productId: string }) {
       {!loading && !error && rows.slice(0, PAGE_SIZE).map((row) => {
         const variant = row.variant_key;
         const keys = new Set([...Object.keys(row.before_values ?? {}), ...Object.keys(row.after_values ?? {})]);
-        const actor = row.actor_id ? `Администратор · ${row.actor_id}` : 'Система';
+        const actor = row.actor_name ?? (row.actor_id ? `Администратор · ${row.actor_id}` : 'Система');
         return <details key={row.id} className="rounded-xl bg-[#FAF6F0] p-3">
           <summary className="cursor-pointer text-sm">
             <span className="font-bold">{ACTIONS[row.operation] ?? row.operation} · {row.entity === 'product' ? 'Товар' : [variant?.color_name, variant?.size].filter(Boolean).join(' · ') || 'Вариант'}</span>

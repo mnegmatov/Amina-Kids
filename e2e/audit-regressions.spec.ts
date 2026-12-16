@@ -35,7 +35,7 @@ async function mockAdmin(page: Page, looks: Array<Record<string, unknown>>, onPu
       refresh_token: 'ref', user: adminUser,
     } });
     if (path === '/auth/v1/user') return route.fulfill({ json: adminUser });
-    if (path === '/rest/v1/admin_users') return route.fulfill({ json: [{ user_id: ADMIN_ID }] });
+    if (path === '/rest/v1/rpc/get_staff_session') return route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
     if (path === '/rest/v1/products') return route.fulfill({ json: [baseProduct] });
     if (path === '/rest/v1/product_variants') return route.fulfill({ json: [
       { id: 1, product_id: baseProduct.id, color_name: 'Молочный', color_hex: '#F5EFE6', size: '98', stock_quantity: 2 },

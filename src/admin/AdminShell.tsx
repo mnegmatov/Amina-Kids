@@ -13,8 +13,10 @@ import {
   ArrowRight,
   X,
   Sparkles,
+  UsersRound,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useStaff } from './staff/staffContext';
 import { navigate } from './navigation';
 
 export type AdminPath =
@@ -23,7 +25,8 @@ export type AdminPath =
   | '/admin/looks'
   | '/admin/orders'
   | '/admin/promo-codes'
-  | '/admin/reviews';
+  | '/admin/reviews'
+  | '/admin/staff';
 
 interface AdminShellProps {
   activePath: AdminPath;
@@ -47,6 +50,7 @@ const NAV_ITEMS: {
   { path: '/admin/products', label: 'Товары', mobileLabel: 'Товары', keywords: 'каталог модели остатки коллекции витрина', icon: Package },
   { path: '/admin/looks', label: 'Образы', mobileLabel: 'Образы', keywords: 'собери образ точки фото лукбук главная', icon: Sparkles },
   { path: '/admin/promo-codes', label: 'Промокоды', mobileLabel: 'Промо', keywords: 'скидки купоны акции', icon: Tag },
+  { path: '/admin/staff', label: 'Сотрудники', mobileLabel: 'Команда', keywords: 'права роли журнал сотрудники', icon: UsersRound },
   { path: '/admin/reviews', label: 'Отзывы', mobileLabel: 'Отзывы', keywords: 'модерация оценки покупатели', icon: Star },
 ];
 
@@ -59,6 +63,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   headerActions,
   children,
 }) => {
+  const staff = useStaff();
+  const navigation = useMemo(() => NAV_ITEMS.filter((item) => {
+    if (item.path === '/admin/staff') return staff?.role === 'owner';
+    if (staff?.role === 'seller') return item.path === '/admin/orders';
+    return true;
+  }), [staff?.role]);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
 
@@ -77,13 +87,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   const commandResults = useMemo(() => {
     const q = commandQuery.trim().toLowerCase();
-    if (!q) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
+    if (!q) return navigation;
+    return navigation.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.keywords.includes(q),
     );
-  }, [commandQuery]);
+  }, [commandQuery, navigation]);
 
   const openPalette = () => {
     setCommandQuery('');
@@ -135,7 +145,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
           {/* Navigation */}
           <nav className="space-y-1" aria-label="Разделы админки">
-            {NAV_ITEMS.map((item) => {
+            {navigation.map((item) => {
               const Icon = item.icon;
               const isActive = activePath === item.path;
               const showBadge = item.path === '/admin/orders' && pendingOrdersCount > 0;
@@ -271,8 +281,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E6DDD0] px-2 pt-1.5 pb-safe"
         aria-label="Разделы админки (мобильная навигация)"
       >
-        <div className="grid grid-cols-6 gap-1 pb-1.5">
-          {NAV_ITEMS.map((item) => {
+        <div className={`grid gap-1 pb-1.5 ${navigation.length === 7 ? 'grid-cols-7' : navigation.length === 1 ? 'grid-cols-1' : 'grid-cols-6'}`}>
+          {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = activePath === item.path;
             const hasPending = item.path === '/admin/orders' && pendingOrdersCount > 0;
