@@ -71,17 +71,17 @@ export function StaffPasswordPage() {
     } finally { lock.current = false; setBusy(false); }
   }
 
-  return <main className="mx-auto max-w-md space-y-4 rounded-3xl bg-white p-6 text-[#4A3A0B]">
+  return <main className="mx-auto my-8 w-[92%] max-w-md space-y-5 rounded-3xl border border-[#E6DDD0] bg-white p-6 text-sm leading-relaxed text-[#4A3A0B] sm:my-16 sm:p-8">
     <h1 className="font-serif text-2xl">Пароль сотрудника</h1>
     {checking ? <p>Проверяем ссылку…</p> : done ? <p>Пароль сохранён. Повторно открывать ссылку не нужно. <a className="underline" href="/admin/login">Войти в админку</a></p>
       : factor ? <AdminTotp factorId={factor} auth={client.auth} onVerified={() => setFactor(undefined)} />
         : token ? <form className="space-y-3" onSubmit={(event) => void submit(event)}>
-          <p>После сохранения войдите с новым паролем. Не обновляйте страницу до завершения.</p>
-          <label className="block">Новый пароль<input className="block w-full rounded-xl border p-2" autoComplete="new-password" type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          <label className="block">Повторите пароль<input className="block w-full rounded-xl border p-2" autoComplete="new-password" type="password" minLength={12} required value={confirm} onChange={(event) => setConfirm(event.target.value)} /></label>
-          <button type="submit" className="rounded-full bg-[#4A3A0B] px-4 py-2 text-white disabled:opacity-50" disabled={busy}>Сохранить пароль</button>
+          <p>Минимум 12 символов. После сохранения войдите с новым паролем. Не обновляйте страницу до завершения.</p>
+          <label className="block">Новый пароль<input className="mt-1 block min-h-11 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF6F0] px-3" autoComplete="new-password" type="password" minLength={12} required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <label className="block">Повторите пароль<input className="mt-1 block min-h-11 w-full rounded-xl border border-[#E6DDD0] bg-[#FAF6F0] px-3" autoComplete="new-password" type="password" minLength={12} required value={confirm} onChange={(event) => setConfirm(event.target.value)} /></label>
+          <button type="submit" className="min-h-11 w-full rounded-full bg-[#4A3A0B] px-4 py-2 text-white disabled:opacity-50" disabled={busy}>Сохранить пароль</button>
         </form> : <p>Откройте последнюю ссылку целиком, включая часть после #. Если ссылка обрезана, скопируйте её из сообщения в браузер.</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="rounded-xl bg-[#FCE9E7] p-3 text-[#963E37]" role="alert">{error}</p>}
     {!done && !factor && !checking && <a className="block underline" href="/admin/login">Уже установили пароль? Войти в админку</a>}
   </main>;
 }

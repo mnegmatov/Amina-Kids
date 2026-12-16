@@ -244,7 +244,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   if (cartItems.length === 0) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center space-y-4 pb-safe">
-        <h2 className="text-xl font-bold text-[#33261D]">Корзина пуста</h2>
+        <h1 className="text-xl font-bold text-[#33261D]">Корзина пуста</h1>
         <p className="text-xs text-[#7A695D]">Добавьте товары в корзину, чтобы перейти к оформлению заказа</p>
         <button
           onClick={onNavigateToCatalog}

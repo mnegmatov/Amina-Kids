@@ -102,7 +102,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </button>
 
         {/* Minimal Discount Tag Only (clean editorial photo without badge clutter) */}
-        {product.discount && (
+        {(product.discount ?? 0) > 0 && (
           <span className="absolute top-2.5 left-2.5 z-10 bg-white/92 backdrop-blur-xs text-[#A14D46] border border-[#E8E0D5] text-[10px] px-2 py-0.5 rounded-full font-semibold tabular-nums pointer-events-none">
             -{product.discount}%
           </span>
@@ -216,9 +216,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <span className="text-[13px] sm:text-sm font-medium text-[#6E5D4F] tabular-nums whitespace-nowrap">
               {formatPrice(product.price)} с.
             </span>
-            {product.oldPrice && (
+            {(product.oldPrice ?? 0) > 0 && (
               <span className="text-[11px] text-[#7A695D]/60 line-through tabular-nums whitespace-nowrap">
-                {formatPrice(product.oldPrice)} с.
+                {formatPrice(product.oldPrice ?? 0)} с.
               </span>
             )}
           </div>

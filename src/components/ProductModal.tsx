@@ -190,7 +190,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                   Хит
                 </span>
               )}
-              {product.discount && (
+              {(product.discount ?? 0) > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                   -{product.discount}%
                 </span>
@@ -237,9 +237,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               <span className="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#4A3A0B]">
                 {formatPrice(product.price)} сомони
               </span>
-              {product.oldPrice && (
+              {(product.oldPrice ?? 0) > 0 && (
                 <span className="text-sm text-gray-400 line-through">
-                  {formatPrice(product.oldPrice)} сомони
+                  {formatPrice(product.oldPrice ?? 0)} сомони
                 </span>
               )}
             </div>

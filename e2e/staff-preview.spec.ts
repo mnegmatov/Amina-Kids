@@ -111,6 +111,24 @@ test('preview owner provisions employees and authenticated permissions and audit
   }
 
   const manager = await createStaff('manager', 'QA Manager');
+  if (process.env.QA_STAFF_REMOVAL_ONLY === '1') {
+    const id = (await manager.db.auth.getUser()).data.user!.id;
+    const owner = await sessionFor(page);
+    const card = page.getByRole('article').filter({ hasText: manager.email });
+    await card.getByRole('button', { name: 'Удалить сотрудника' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
+    await expect(card).toHaveCount(0);
+    const session = await manager.db.rpc('get_staff_session');
+    expect(session.error).toBeNull();
+    expect(session.data).toBeNull();
+    expect((await manager.db.rpc('delete_admin_product', { p_id: product })).error?.code).toBe('42501');
+    expect((await owner.rpc('get_staff_journal', { p_operation: 'delete' })).data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entity: 'staff', record_id: id, before_values: expect.objectContaining({display_name: 'QA Manager'}) }),
+    ]));
+    expect((await admin.auth.admin.getUserById(id)).data.user?.id).toBe(id);
+    await manager.context.close();
+    return;
+  }
   const seller = await createStaff('seller', 'QA Seller');
   const owner = await sessionFor(page);
 

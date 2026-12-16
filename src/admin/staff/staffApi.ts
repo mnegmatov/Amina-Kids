@@ -6,6 +6,7 @@ export interface StaffMember {
   display_name: string;
   email: string;
   role: StaffRole;
+  removed_at?: string | null;
   blocked_at: string | null;
 }
 
