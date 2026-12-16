@@ -140,7 +140,7 @@ export function AdminStaffPage({ user }: { user: User | null }) {
       {error && <p className="rounded-xl bg-[#FCE9E7] p-3 text-sm" role="alert">{error}</p>}
       {link && <section className="space-y-2 rounded-2xl bg-[#FAF6F0] p-4">
         <h3 className="font-semibold">Одноразовая ссылка для установки пароля</h3>
-        <p className="text-sm">Передайте её только этому сотруднику через приватный канал.</p>
+        <p className="text-sm">Скопируйте ссылку целиком и отправьте сотруднику личным сообщением. Новая ссылка заменяет предыдущую. После сохранения пароля сотрудник входит через страницу входа.</p>
         <input aria-label="Одноразовая ссылка" className={field} readOnly value={link} />
         <button type="button" className={button} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Скопировано' : 'Скопировать'}</button>
         <button type="button" className={button} onClick={() => setLink('')}>Закрыть ссылку</button>
