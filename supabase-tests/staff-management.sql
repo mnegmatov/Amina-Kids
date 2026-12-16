@@ -1,4 +1,14 @@
 begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"aal":"aal1"}',true);
+do $$ begin
+  if public.get_staff_session()->>'can_manage_staff' is distinct from 'true' then
+    raise exception 'Owner without a configured factor cannot manage staff';
+  end if;
+  perform public.list_staff();
+end $$;
+reset role;
 insert into auth.users(id,email) values
  ('b1000000-0000-4000-8000-000000000002','manager@example.test'),
  ('b1000000-0000-4000-8000-000000000003','seller@example.test');
