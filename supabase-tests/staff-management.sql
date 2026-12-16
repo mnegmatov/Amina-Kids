@@ -84,4 +84,36 @@ do $$ begin
   if public.get_staff_session() is not null or exists(select from public.orders where id='b3000000-0000-4000-8000-000000000001')
   then raise exception 'Blocked token still works'; end if;
 end $$;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"aal":"aal2","session_id":"b2000000-0000-4000-8000-000000000002"}',true);
+do $$ begin
+  begin
+    perform public.remove_staff('b1000000-0000-4000-8000-000000000003');
+    raise exception 'Manager removed a colleague';
+  exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"aal":"aal2","session_id":"b2000000-0000-4000-8000-000000000001"}',true);
+do $$ begin
+  begin
+    perform public.remove_staff(auth.uid());
+    raise exception 'Owner removed self';
+  exception when insufficient_privilege then null; end;
+  perform public.remove_staff('b1000000-0000-4000-8000-000000000002');
+  begin
+    perform public.update_staff('b1000000-0000-4000-8000-000000000002',null,null,false);
+    raise exception 'Removed manager reactivated';
+  exception when invalid_parameter_value then null; end;
+  if not exists(select from public.get_staff_journal(p_operation=>'delete') where entity='staff' and before_values->>'display_name'='QA manager')
+    or not exists(select from public.product_change_log where actor_name='QA manager') then raise exception 'Lost history'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"aal":"aal2","session_id":"b2000000-0000-4000-8000-000000000002"}',true);
+do $$ begin
+  if public.get_staff_session() is not null then raise exception 'Removed session still works'; end if;
+  begin
+    insert into storage.objects(bucket_id,name) values('product-images','removed.png');
+    raise exception 'Removed manager wrote Storage';
+  exception when insufficient_privilege then null; end;
+end $$;
 rollback;

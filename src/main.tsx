@@ -1,3 +1,4 @@
+import { MotionConfig } from 'motion/react';
 import {Component, StrictMode, Suspense, lazy, type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import './index.css';
@@ -51,9 +52,11 @@ class AppErrorBoundary extends Component<{children: ReactNode}, {failed: boolean
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
+      <MotionConfig reducedMotion="user">
       <Suspense fallback={<div role="status" style={{minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#4A3A0B', background: '#F7F1E5', fontFamily: 'sans-serif'}}>Загружаем AMINA KIDS…</div>}>
         {isAdminRoute ? <AdminApp /> : window.location.pathname === '/review' ? <ReviewInvitePage /> : <App />}
       </Suspense>
+      </MotionConfig>
     </AppErrorBoundary>
   </StrictMode>,
 );

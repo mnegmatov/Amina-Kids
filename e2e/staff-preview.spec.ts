@@ -77,14 +77,26 @@ test('preview owner provisions employees and authenticated permissions and audit
     await page.getByRole('button', { name: 'Создать аккаунт' }).click();
     const link = await page.getByLabel('Одноразовая ссылка', { exact: true }).inputValue();
     if (!link.startsWith('http://127.0.0.1:4173/admin/password#')) throw new Error('Invalid preview link origin');
-    const context = await browser.newContext();
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const employee = await context.newPage();
     employee.setDefaultTimeout(12_000);
+    let requests = 0;
+    context.on('request', request => {
+      if (request.method() === 'POST' && request.url() === preview + '/auth/v1/verify') requests++;
+    });
+    await employee.goto(link.split('#')[0]);
+    await expect(employee.getByText(/Откройте последнюю ссылку/)).toBeVisible();
+    await employee.goto('about:blank');
     await employee.goto(link);
+    expect(requests).toBe(0);
     await employee.getByLabel('Новый пароль', { exact: true }).fill(password);
     await employee.getByLabel('Повторите пароль').fill(password);
     await employee.getByRole('button', { name: 'Сохранить пароль' }).click();
     await expect(employee.getByText('Пароль сохранён.', { exact: false })).toBeVisible();
+    await employee.goto('about:blank');
+    await employee.goto(link);
+    await expect(employee.getByText(/Пароль сохранён/)).toBeVisible();
+    expect(requests).toBe(1);
     await signIn(employee, email, password);
     await expect(employee.getByText('Подключите приложение-аутентификатор для доступа к панели.')).toBeVisible();
     const weak = await sessionFor(employee);
@@ -99,6 +111,24 @@ test('preview owner provisions employees and authenticated permissions and audit
   }
 
   const manager = await createStaff('manager', 'QA Manager');
+  if (process.env.QA_STAFF_REMOVAL_ONLY === '1') {
+    const id = (await manager.db.auth.getUser()).data.user!.id;
+    const owner = await sessionFor(page);
+    const card = page.getByRole('article').filter({ hasText: manager.email });
+    await card.getByRole('button', { name: 'Удалить сотрудника' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click();
+    await expect(card).toHaveCount(0);
+    const session = await manager.db.rpc('get_staff_session');
+    expect(session.error).toBeNull();
+    expect(session.data).toBeNull();
+    expect((await manager.db.rpc('delete_admin_product', { p_id: product })).error?.code).toBe('42501');
+    expect((await owner.rpc('get_staff_journal', { p_operation: 'delete' })).data).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entity: 'staff', record_id: id, before_values: expect.objectContaining({display_name: 'QA Manager'}) }),
+    ]));
+    expect((await admin.auth.admin.getUserById(id)).data.user?.id).toBe(id);
+    await manager.context.close();
+    return;
+  }
   const seller = await createStaff('seller', 'QA Seller');
   const owner = await sessionFor(page);
 
@@ -148,6 +178,10 @@ test('preview owner provisions employees and authenticated permissions and audit
   const recovery = await page.getByLabel('Одноразовая ссылка', { exact: true }).inputValue();
   const recoveryContext = await browser.newContext();
   const change = await recoveryContext.newPage();
+  let verifies = 0;
+  change.on('request', request => {
+    if (request.method() === 'POST' && request.url() === preview + '/auth/v1/verify') verifies++;
+  });
   await change.goto(recovery);
   const replacement = 'QA-reset-' + randomUUID();
   await change.getByLabel('Новый пароль', { exact: true }).fill(replacement);
@@ -157,10 +191,15 @@ test('preview owner provisions employees and authenticated permissions and audit
   await new Promise((resolve) => setTimeout(resolve, 30_000 - (Date.now() % 30_000) + 600));
   await change.getByLabel('Код из приложения').fill(token(manager.secret));
   await change.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+  await change.getByLabel('Новый пароль', { exact: true }).fill(manager.password);
+  await change.getByLabel('Повторите пароль').fill(manager.password);
+  await change.getByRole('button', { name: 'Сохранить пароль' }).click();
+  await expect(change.getByRole('alert')).toContainText('Этот пароль уже установлен');
   await change.getByLabel('Новый пароль', { exact: true }).fill(replacement);
   await change.getByLabel('Повторите пароль').fill(replacement);
   await change.getByRole('button', { name: 'Сохранить пароль' }).click();
   await expect(change.getByText('Пароль сохранён.', { exact: false })).toBeVisible();
+  expect(verifies).toBe(1);
   const verify = client(publicKey);
   expect((await verify.auth.signInWithPassword({ email: manager.email, password: manager.password })).error).toBeTruthy();
   expect((await verify.auth.signInWithPassword({ email: manager.email, password: replacement })).error).toBeNull();

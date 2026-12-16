@@ -229,7 +229,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
             {/* Badges */}
             <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 z-10 pointer-events-none">
-              {product.discount && (
+              {(product.discount ?? 0) > 0 && (
                 <span className="bg-[#E2A69B] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1 rounded-full shadow-sm">
                   -{product.discount}% СКИДКА
                 </span>
@@ -345,9 +345,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <span className="text-2xl sm:text-3xl font-extrabold text-[#4A3A0B]">
                 {formatPrice(product.price)} сомони
               </span>
-              {product.oldPrice && (
+              {(product.oldPrice ?? 0) > 0 && (
                 <span className="text-xs sm:text-sm text-[#7A695D] line-through">
-                  {formatPrice(product.oldPrice)} сомони
+                  {formatPrice(product.oldPrice ?? 0)} сомони
                 </span>
               )}
             </div>

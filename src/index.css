@@ -256,3 +256,27 @@ select:focus-visible {
 }
 
 
+
+.skip-content {
+  position: fixed;
+  inset: .5rem auto auto .5rem;
+  z-index: 999;
+  transform: translateY(-160%);
+  border-radius: 1rem;
+  padding: .8rem 1rem;
+  background: var(--cocoa-brown);
+  color: white;
+}
+.skip-content:focus { transform: none; }
+main[id] { scroll-margin-top: 6rem; }
+summary:focus-visible { outline: 2px solid #A14D46; outline-offset: 3px; }
+
+@media (max-width: 767px) {
+  input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"], [type="color"]),
+  textarea, select {
+    font-size: max(16px, 1rem);
+  }
+  :is(input, textarea, select, button, summary, a) {
+    scroll-margin-block: 5rem 7rem;
+  }
+}
