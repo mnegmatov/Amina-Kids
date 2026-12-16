@@ -63,8 +63,9 @@ test('preview owner provisions employees and authenticated permissions and audit
 
   await signIn(page, ownerEmail, ownerPassword);
   await page.waitForURL(/\/admin\/?$/);
-  await page.goto('/admin/staff');
   await enroll(page);
+  await expect(page.getByText('Двухэтапный вход подключён.')).toBeVisible();
+  await page.goto('/admin/staff');
   await expect(page.getByRole('heading', { name: 'Новый сотрудник' })).toBeVisible();
 
   async function createStaff(role: 'manager' | 'seller', name: string) {
@@ -98,19 +99,24 @@ test('preview owner provisions employees and authenticated permissions and audit
     await expect(employee.getByText(/Пароль сохранён/)).toBeVisible();
     expect(requests).toBe(1);
     await signIn(employee, email, password);
-    await expect(employee.getByText('Подключите приложение-аутентификатор для доступа к панели.')).toBeVisible();
-    const weak = await sessionFor(employee);
-    const weakSession = await weak.rpc('get_staff_session');
-    expect(weakSession.data?.allowed).toBe(false);
-    const secret = await enroll(employee);
-    await expect(employee.getByText('Подключите приложение-аутентификатор для доступа к панели.')).toHaveCount(0);
+    await employee.waitForURL(role === 'manager' ? /\/admin\/?$/ : /\/admin\/orders$/);
+    await expect(employee.getByText('Двухэтапный вход', { exact: true })).toHaveCount(0);
+    await expect(employee.getByRole('button', { name: 'Подключить приложение' })).toHaveCount(0);
     const db = await sessionFor(employee);
     const self = await db.rpc('get_staff_session');
     expect(self.data).toMatchObject({ role, allowed: true, display_name: name });
-    return { employee, db, email, password, context, secret };
+    return { employee, db, email, password, context };
   }
 
   const manager = await createStaff('manager', 'QA Manager');
+  if (process.env.QA_PASSWORD_LOGIN_ONLY === '1') {
+    const seller = await createStaff('seller', 'QA Seller');
+    for (const employee of [manager, seller]) {
+      expect((await employee.db.rpc('list_staff')).error?.code).toBe('42501');
+      await employee.context.close();
+    }
+    return;
+  }
   if (process.env.QA_STAFF_REMOVAL_ONLY === '1') {
     const id = (await manager.db.auth.getUser()).data.user!.id;
     const owner = await sessionFor(page);
@@ -186,6 +192,12 @@ test('preview owner provisions employees and authenticated permissions and audit
   expect((await seller.db.from('orders').select('id').eq('id', order)).data).toEqual([]);
   expect((await owner.rpc('get_staff_journal', { p_order: order, p_operation: 'update' })).data?.[0]?.actor_name).toBe('QA Seller');
 
+  // Preserve reset coverage for employees who already have a verified factor.
+  const enrolled = await manager.db.auth.mfa.enroll({ factorType: 'totp' });
+  if (!enrolled.data) throw new Error('Preview enrollment failed');
+  const secret = enrolled.data.totp.secret;
+  const verified = await manager.db.auth.mfa.challengeAndVerify({ factorId: enrolled.data.id, code: token(secret) });
+  expect(verified.error).toBeNull();
   await page.getByRole('article').filter({ hasText: manager.email }).getByRole('button', { name: 'Сброс пароля' }).click();
   const recovery = await page.getByLabel('Одноразовая ссылка', { exact: true }).inputValue();
   const recoveryContext = await browser.newContext();
@@ -201,7 +213,7 @@ test('preview owner provisions employees and authenticated permissions and audit
   await change.getByRole('button', { name: 'Сохранить пароль' }).click();
   await expect(change.getByLabel('Код из приложения')).toBeVisible();
   await new Promise((resolve) => setTimeout(resolve, 30_000 - (Date.now() % 30_000) + 600));
-  await change.getByLabel('Код из приложения').fill(token(manager.secret));
+  await change.getByLabel('Код из приложения').fill(token(secret));
   await change.getByRole('button', { name: 'Подтвердить', exact: true }).click();
   await change.getByLabel('Новый пароль', { exact: true }).fill(manager.password);
   await change.getByLabel('Повторите пароль').fill(manager.password);

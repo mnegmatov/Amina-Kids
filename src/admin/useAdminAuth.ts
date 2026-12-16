@@ -7,7 +7,6 @@ export type AdminAuthStatus =
   | 'loading'
   | 'signed-out'
   | 'forbidden'
-  | 'mfa-enrollment'
   | 'mfa-required'
   | 'admin';
 
@@ -52,7 +51,7 @@ export function useAdminAuth(): AdminAuthState {
         }
       }
       if (!staff.allowed) {
-        setState({ status: factor ? 'forbidden' : 'mfa-enrollment', user: sessionUser });
+        setState({ status: 'forbidden', user: sessionUser });
         return;
       }
       setState({ status: 'admin', user: sessionUser, staff });

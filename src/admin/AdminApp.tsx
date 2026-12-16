@@ -1,7 +1,6 @@
 import { StaffContext, useStaff } from './staff/staffContext';
 import { AdminStaffPage } from './staff/AdminStaffPage';
 import { StaffPasswordPage } from './staff/StaffPasswordPage';
-import { supabase } from '../lib/supabase';
 import React, { useEffect, useState } from 'react';
 import { useAdminAuth } from './useAdminAuth';
 import { navigate } from './navigation';
@@ -63,14 +62,6 @@ function AdminRoutes({ pathname }: { pathname: string }) {
 
   if (status === 'mfa-required') {
     return <main className="mx-auto max-w-md px-4 py-12"><AdminTotp factorId={factorId} /></main>;
-  }
-
-  if (status === 'mfa-enrollment') {
-    return <main className="mx-auto max-w-md space-y-3 px-4 py-12">
-      <p>Подключите приложение-аутентификатор для доступа к панели.</p>
-      <AdminTotp />
-      <button type="button" className="underline" onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Выйти</button>
-    </main>;
   }
 
   if (status === 'signed-out') return <AdminLoginPage />;
