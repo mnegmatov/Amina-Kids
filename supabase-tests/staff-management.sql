@@ -116,4 +116,31 @@ do $$ begin
     raise exception 'Removed manager wrote Storage';
   exception when insufficient_privilege then null; end;
 end $$;
+reset role;
+delete from amina_staff.profiles where user_id='b1000000-0000-4000-8000-000000000002';
+commit;
+\ir ../supabase/migrations/20261216200000_restore_staff.sql
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"aal":"aal2","session_id":"b2000000-0000-4000-8000-000000000001"}',true);
+do $$ begin
+  begin
+    perform public.restore_staff('b1000000-0000-4000-8000-000000000003','seller@example.test','QA','manager');
+    raise exception 'Restored blocked employee';
+  exception when invalid_parameter_value then null; end;
+  perform public.restore_staff('b1000000-0000-4000-8000-000000000002','MANAGER@example.test','QA','seller');
+  if not exists(select from public.get_staff_journal(p_operation=>'restore') where after_values->>'role'='seller') then raise exception 'Missing history'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','b1000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"aal":"aal2","session_id":"b2000000-0000-4000-8000-000000000002"}',true);
+do $$ begin
+  if public.get_staff_session()->>'allowed' is distinct from 'false' then raise exception 'Old session active'; end if;
+end $$;
+do $$ begin
+  begin
+    perform public.restore_staff(auth.uid(),'manager@example.test','QA','manager');
+    raise exception 'Self restore succeeded';
+  exception when insufficient_privilege then null; end;
+end $$;
 rollback;
