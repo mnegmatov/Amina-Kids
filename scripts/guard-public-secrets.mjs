@@ -1,10 +1,15 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
+import { loadEnv } from 'vite';
 
 const SECRET_NAME = /(^|_)(SECRET|SERVICE_ROLE_KEY|PRIVATE_KEY|PASSWORD|TOKEN)(_|$)/i;
 const SUPABASE_SECRET = /\bsb_secret_[A-Za-z0-9_-]{20,}\b/g;
 const JWT_TOKEN = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
 const TURNSTILE_SITE_KEY = /^0x4[A-Za-z0-9_-]{21}$/;
+const TELEGRAM_BOT_TOKEN = /\b[1-9]\d{5,15}:[A-Za-z0-9_-]{35}\b/g;
+const PUBLIC_ENV_NAMES = new Set([
+  'VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SITE_URL', 'VITE_TURNSTILE_SITE_KEY',
+]);
 const PRIVATE_KEY_MARKER = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 const PROVIDER_SECRET = /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/g;
 
@@ -32,7 +37,7 @@ function serverSecretValues(env) {
 }
 
 function inspectText(text, location, envSecrets) {
-  for (const pattern of [SUPABASE_SECRET, JWT_TOKEN, PROVIDER_SECRET]) {
+  for (const pattern of [SUPABASE_SECRET, JWT_TOKEN, PROVIDER_SECRET, TELEGRAM_BOT_TOKEN]) {
     for (const match of text.matchAll(pattern)) {
       if (pattern === JWT_TOKEN) {
         try {
@@ -43,6 +48,8 @@ function inspectText(text, location, envSecrets) {
         }
       } else if (pattern === SUPABASE_SECRET) {
         report('Supabase secret key', location);
+      } else if (pattern === TELEGRAM_BOT_TOKEN) {
+        report('Telegram bot token', location);
       } else {
         report('provider secret token', location);
       }
@@ -64,6 +71,7 @@ function checkEnv(env) {
       report('forbidden secret-like VITE_* name', key);
       continue;
     }
+    if (!PUBLIC_ENV_NAMES.has(key)) report('unexpected public build variable', key);
     if (key === 'VITE_SUPABASE_PUBLISHABLE_KEY') {
       const isPublishable = value.startsWith('sb_publishable_');
       let isAnonJwt = false;
@@ -117,7 +125,7 @@ function checkFiles(paths, env) {
 }
 
 const args = process.argv.slice(2);
-const env = process.env;
+const env = { ...loadEnv('production', process.cwd(), ''), ...process.env };
 if (args[0] === '--env') {
   checkEnv(env);
 } else if (args[0] === '--files') {

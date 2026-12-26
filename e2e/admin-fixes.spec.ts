@@ -48,7 +48,7 @@ async function mockAuth(page: Page, path: string) {
       });
     }
     if (pathname === '/auth/v1/user') return route.fulfill({ json: adminUser });
-    if (pathname === '/rest/v1/admin_users') return route.fulfill({ json: [{ user_id: ADMIN_ID }] });
+    if (pathname === '/rest/v1/rpc/get_staff_session') return route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
     if (pathname.startsWith('/storage/v1/object/public/product-images')) {
       return route.fulfill({
         status: 200,
@@ -173,8 +173,8 @@ test('editing a product removes only dropped photos confirmed unused', async ({ 
       catalog_details: {
         defaultColor: 'Молочный',
         galleries: [{ color: 'Молочный', images: [droppedImage, keptImage] }],
-        ageBands: ['2-3y'],
-        sizeAges: [],
+        ageBands: ['0-6m', '11-14y'],
+        sizeAges: [{ size: '98', age: '3-5y' }],
       },
     }),
   ];
@@ -210,6 +210,12 @@ test('editing a product removes only dropped photos confirmed unused', async ({ 
   await page.getByRole('button', { name: 'Сохранить изменения' }).click();
   await expect(page.getByText('Изменения сохранены.')).toBeVisible();
   expect(savePayloads).toHaveLength(1);
+  expect(savePayloads[0]).toMatchObject({
+    p_product: { catalog_details: {
+      ageBands: ['0-6m', '11-14y'],
+      sizeAges: [{ size: '98', age: '3-5y' }],
+    } },
+  });
   await expect.poll(() => storageDeletes.length).toBe(1);
   expect(storageDeletes[0]).toContain('qa/dropped.jpg');
   expect(storageDeletes.some((path) => path.includes('qa/kept.jpg'))).toBe(false);
@@ -323,7 +329,8 @@ test('order cancellation requires confirmation and then updates the status', asy
     return route.fulfill({ status: 404, json: { message: 'unexpected' } });
   });
   await page.route(`${IMAGE_ORIGIN}/rest/v1/order_items**`, (route) => route.fulfill({ json: [] }));
-  await page.route(`${IMAGE_ORIGIN}/rest/v1/rpc/**`, (route) => route.fulfill({ json: [] }));
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/rpc/**`, (route) =>
+    route.request().url().endsWith('/get_staff_session') ? route.fallback() : route.fulfill({ json: [] }));
 
   await expect(page.getByRole('heading', { name: 'Заказы', exact: true })).toBeVisible();
   await page.getByText('Тестовый покупатель', { exact: true }).filter({ visible: true }).click();

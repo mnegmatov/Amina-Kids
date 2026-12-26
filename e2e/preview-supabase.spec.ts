@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
@@ -6,12 +7,30 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
 const ADMIN_EMAIL = process.env.QA_ADMIN_EMAIL || '';
 const ADMIN_PASSWORD = process.env.QA_ADMIN_PASSWORD || '';
-const PROJECT_REF = process.env.PREVIEW_PROJECT_REF || (SUPABASE_URL ? new URL(SUPABASE_URL).hostname.split('.')[0] : '');
+const PROJECT_REF = 'nhmdwnhykufumesmfqpv';
+if (REAL_E2E && (
+  SUPABASE_URL !== `https://${PROJECT_REF}.supabase.co` ||
+  process.env.PREVIEW_PROJECT_REF !== PROJECT_REF ||
+  !SERVICE_KEY || !/^qa-stabilization-[a-z0-9]+@example\.test$/.test(ADMIN_EMAIL) || !ADMIN_PASSWORD
+)) {
+  throw new Error('Real E2E requires explicit Amina Kids Preview configuration and a disposable qa-stabilization-* test admin.');
+}
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jO/QAAAAASUVORK5CYII=',
   'base64',
 );
+
+function currentTotp(secret: string): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = secret.replace(/=+$/, '').split('').map((char) =>
+    alphabet.indexOf(char).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  return String((digest.readUInt32BE(digest[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
 
 function restHeaders(extra: Record<string, string> = {}) {
   return {
@@ -33,10 +52,10 @@ async function rest(request: APIRequestContext, path: string, init: { method?: s
   return text ? JSON.parse(text) : null;
 }
 
-function dbQuery(sql: string): Array<Record<string, unknown>> {
+function dbQuery(sql: string, write = false): Array<Record<string, unknown>> {
   const output = execFileSync(
-    'npx',
-    ['--no-install', 'supabase', 'db', 'query', `--remote=${PROJECT_REF}`, '--yes', '--output-format', 'json', sql],
+    'supabase',
+    ['db', 'query', `--remote=${PROJECT_REF}`, ...(write ? ['--yes'] : ['--read-only']), '--output-format', 'json', sql],
     { encoding: 'utf8', env: process.env, maxBuffer: 10 * 1024 * 1024 },
   );
   const start = output.indexOf('{');
@@ -84,6 +103,8 @@ async function uploadProductPhoto(page: Page, label: string, name: string) {
     }, { timeout: 30_000 })
     .toBe(true);
 }
+
+test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
 test.describe('real preview Supabase admin lifecycle', () => {
   test.skip(!REAL_E2E, 'Set REAL_SUPABASE_E2E=1 with preview Supabase credentials to run');
@@ -404,7 +425,7 @@ test.describe('real preview Supabase admin lifecycle', () => {
         where product_id = '${productId}' and color_name = 'QA Молочный' and size = '98';
         insert into amina_checkout.order_reservations(order_id, product_id, color_name, color_hex, size, quantity)
         values ('${cancelOrderId}', '${productId}', 'QA Молочный', '#E2A69B', '98', 1);
-      `);
+      `, true);
       await page.goto('/admin/orders');
       await expect(page.getByRole('heading', { name: 'Заказы', exact: true })).toBeVisible({ timeout: 20_000 });
       await page.getByPlaceholder('Поиск по имени, телефону или ID...').fill('QA Cancel Buyer');
@@ -435,6 +456,26 @@ test.describe('real preview Supabase admin lifecycle', () => {
       const deletedProduct = await rest(request, `products?id=eq.${encodeURIComponent(productId)}&select=id`);
       expect(deletedProduct).toHaveLength(0);
       await waitForObjectRemoved(request, secondPhotoUrl);
+      // Optional TOTP enrollment and subsequent challenge for the disposable admin.
+      await page.goto('/admin');
+      await page.getByRole('button', { name: 'Подключить приложение' }).click();
+      const setup = page.getByText('Добавьте ключ', { exact: false }).locator('code');
+      await expect(setup).toBeVisible();
+      const secret = (await setup.textContent())!;
+      await page.getByLabel('Код из приложения').fill(currentTotp(secret));
+      await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+      await expect(page.getByText('Двухэтапный вход подключён.')).toBeVisible();
+      await page.getByRole('button', { name: 'Выйти', exact: true }).filter({ visible: true }).first().click();
+      await page.locator('input[type=email]').fill(ADMIN_EMAIL);
+      await page.locator('input[type=password]').fill(ADMIN_PASSWORD);
+      await page.getByRole('button', { name: 'Войти', exact: true }).click();
+      await expect(page.getByLabel('Код из приложения')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Кабинет бутика' })).toHaveCount(0);
+      // GoTrue rejects replaying the enrollment code. Wait for the next TOTP time step.
+      await new Promise((resolve) => setTimeout(resolve, 30_000 - (Date.now() % 30_000) + 500));
+      await page.getByLabel('Код из приложения').fill(currentTotp(secret));
+      await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Кабинет бутика' })).toBeVisible();
     } finally {
       // Cleanup synthetic preview data even if an assertion failed mid-way.
       const cleanupQueries = [
@@ -449,7 +490,7 @@ test.describe('real preview Supabase admin lifecycle', () => {
         `delete from public.promo_codes where code = '${promoCode}'`,
       ];
       try {
-        dbQuery(cleanupQueries.join(';'));
+        dbQuery(cleanupQueries.join(';'), true);
       } catch (error) {
         console.warn('Preview E2E DB cleanup warning:', error instanceof Error ? error.message : error);
       }

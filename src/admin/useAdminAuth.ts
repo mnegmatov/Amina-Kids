@@ -1,54 +1,60 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
+import type { StaffSession } from './staff/staffContext';
 import { supabase } from '../lib/supabase';
 
 export type AdminAuthStatus =
   | 'loading'
   | 'signed-out'
   | 'forbidden'
+  | 'mfa-required'
   | 'admin';
 
 interface AdminAuthState {
   status: AdminAuthStatus;
   user: User | null;
+  factorId?: string;
+  staff?: StaffSession;
 }
 
-/**
- * Tracks the current Supabase Auth session and checks whether that user
- * is present in `public.admin_users`. Access to /admin is only granted
- * when status === 'admin'.
- *
- * Relies entirely on the existing "Admins can view own admin record" RLS
- * policy — a non-admin authenticated user simply gets an empty result
- * back (not an error), which this hook treats as 'forbidden'.
- */
 export function useAdminAuth(): AdminAuthState {
   const [state, setState] = useState<AdminAuthState>({ status: 'loading', user: null });
 
   useEffect(() => {
     let isMounted = true;
+    let generation = 0;
 
     async function checkAdminMembership(sessionUser: User | null) {
+      const check = ++generation;
       if (!sessionUser) {
         if (isMounted) setState({ status: 'signed-out', user: null });
         return;
       }
 
-      const { data, error } = await supabase
-        .from('admin_users')
-        .select('user_id')
-        .eq('user_id', sessionUser.id)
-        .maybeSingle();
-
-      if (!isMounted) return;
-
-      if (error) {
-        console.error('[Admin] Failed to check admin_users:', error);
+      const { data } = await supabase.rpc('get_staff_session');
+      const staff = data as StaffSession | null;
+      if (!isMounted || check !== generation) return;
+      if (!staff?.role) {
         setState({ status: 'forbidden', user: sessionUser });
         return;
       }
 
-      setState({ status: data ? 'admin' : 'forbidden', user: sessionUser });
+      const factor = sessionUser.factors?.find(({ status, factor_type }) =>
+        status === 'verified' && factor_type === 'totp',
+      );
+      if (factor) {
+        const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (!isMounted || check !== generation) return;
+        if (assurance?.currentLevel !== 'aal2') {
+          setState({ status: 'mfa-required', user: sessionUser, factorId: factor.id });
+          return;
+        }
+      }
+      if (!staff.allowed) {
+        setState({ status: 'forbidden', user: sessionUser });
+        return;
+      }
+      setState({ status: 'admin', user: sessionUser, staff });
     }
 
     supabase.auth.getSession().then(({ data }) => {
@@ -58,7 +64,9 @@ export function useAdminAuth(): AdminAuthState {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!isMounted) return;
       setState((prev) => ({ status: 'loading', user: prev.user }));
-      checkAdminMembership(session?.user ?? null);
+      setTimeout(() => {
+        if (isMounted) void checkAdminMembership(session?.user ?? null);
+      }, 0);
     });
 
     return () => {

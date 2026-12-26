@@ -15,7 +15,7 @@ test('admin can filter completed sales and read old and new product values', asy
       expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'local-test-refresh-token', user: adminUser,
     } });
     if (url.pathname === '/auth/v1/user') return route.fulfill({ json: adminUser });
-    if (url.pathname === '/rest/v1/admin_users') return route.fulfill({ json: [{ user_id: adminUser.id }] });
+    if (url.pathname === '/rest/v1/rpc/get_staff_session') return route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
     if (url.pathname === '/rest/v1/rpc/get_admin_sales_history') {
       const input = request.postDataJSON();
       const sale = input.p_product === 'Жакет' && input.p_color === 'Синий' && input.p_size === '98';

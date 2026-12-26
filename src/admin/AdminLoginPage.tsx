@@ -57,7 +57,7 @@ export const AdminLoginPage: React.FC = () => {
         </div>
 
         {!isSupabaseConfigured && (
-          <div className="mb-5 rounded-2xl border border-amber-200 bg-[#FFF8E8] p-3.5 text-[11px] leading-relaxed text-[#7A5708] space-y-1.5">
+          <div className="mb-5 rounded-2xl border border-amber-200 bg-[#FFF8E8] p-3.5 text-xs leading-relaxed text-[#7A5708] space-y-1.5">
             <div className="flex items-center gap-1.5 font-bold">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>Supabase не подключён локально</span>
@@ -73,11 +73,11 @@ export const AdminLoginPage: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-[11px] font-semibold text-[#7A695D] uppercase tracking-wider mb-1.5">
+            <label htmlFor="login-email" className="block text-xs font-semibold text-[#7A695D] uppercase tracking-wider mb-1.5">
               Email
             </label>
             <input
-              type="email"
+              id="login-email" type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -88,11 +88,11 @@ export const AdminLoginPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#7A695D] uppercase tracking-wider mb-1.5">
+            <label htmlFor="login-password" className="block text-xs font-semibold text-[#7A695D] uppercase tracking-wider mb-1.5">
               Пароль
             </label>
             <input
-              type="password"
+              id="login-password" type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -103,7 +103,7 @@ export const AdminLoginPage: React.FC = () => {
           </div>
 
           {error && (
-            <p className="text-[11px] font-medium text-[#A14D46] bg-[#FCE9E7] border border-[#E8D1CD] rounded-2xl px-3.5 py-2.5 leading-relaxed">
+            <p role="alert" className="text-xs font-medium text-[#A14D46] bg-[#FCE9E7] border border-[#E8D1CD] rounded-2xl px-3.5 py-2.5 leading-relaxed">
               {error}
             </p>
           )}

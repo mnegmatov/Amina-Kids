@@ -78,7 +78,7 @@ test('admin can preview, cancel, omit, replace and delete collection covers and 
       });
     }
     if (path === '/auth/v1/user') return route.fulfill({ json: adminUser });
-    if (path === '/rest/v1/admin_users') return route.fulfill({ json: [{ user_id: ADMIN_ID }] });
+    if (path === '/rest/v1/rpc/get_staff_session') return route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
 
     if (path.startsWith('/storage/v1/object/product-images')) {
       if (req.method() === 'DELETE') {
@@ -300,7 +300,7 @@ test('admin creates and edits Shop the Look with pin placement & storefront rend
       });
     }
     if (path === '/auth/v1/user') return route.fulfill({ json: adminUser });
-    if (path === '/rest/v1/admin_users') return route.fulfill({ json: [{ user_id: ADMIN_ID }] });
+    if (path === '/rest/v1/rpc/get_staff_session') return route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
     if (path === '/rest/v1/products') return route.fulfill({ json: catalogProducts });
     if (path === '/rest/v1/product_variants') return route.fulfill({ json: catalogVariants });
     if (path === '/rest/v1/orders' || path === '/rest/v1/product_collections') return route.fulfill({ json: [] });

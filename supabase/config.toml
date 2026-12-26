@@ -1,3 +1,7 @@
 [functions.send-order-telegram]
 # Authentication is enforced by the function using a server-only shared secret.
 verify_jwt = false
+
+[functions.staff-management]
+# Auth validates the session and the database checks the owner role and AAL2.
+verify_jwt = false

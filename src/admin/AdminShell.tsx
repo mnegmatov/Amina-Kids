@@ -14,8 +14,10 @@ import {
   X,
   Sparkles,
   Truck,
+  UsersRound,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useStaff } from './staff/staffContext';
 import { navigate } from './navigation';
 
 export type AdminPath =
@@ -25,7 +27,8 @@ export type AdminPath =
   | '/admin/orders'
   | '/admin/delivery'
   | '/admin/promo-codes'
-  | '/admin/reviews';
+  | '/admin/reviews'
+  | '/admin/staff';
 
 interface AdminShellProps {
   activePath: AdminPath;
@@ -50,6 +53,7 @@ const NAV_ITEMS: {
   { path: '/admin/products', label: 'Товары', mobileLabel: 'Товары', keywords: 'каталог модели остатки коллекции витрина', icon: Package },
   { path: '/admin/looks', label: 'Образы', mobileLabel: 'Образы', keywords: 'собери образ точки фото лукбук главная', icon: Sparkles },
   { path: '/admin/promo-codes', label: 'Промокоды', mobileLabel: 'Промо', keywords: 'скидки купоны акции', icon: Tag },
+  { path: '/admin/staff', label: 'Сотрудники', mobileLabel: 'Штат', keywords: 'права роли журнал сотрудники', icon: UsersRound },
   { path: '/admin/reviews', label: 'Отзывы', mobileLabel: 'Отзывы', keywords: 'модерация оценки покупатели', icon: Star },
 ];
 
@@ -62,6 +66,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   headerActions,
   children,
 }) => {
+  const staff = useStaff();
+  const navigation = useMemo(() => NAV_ITEMS.filter((item) => {
+    if (item.path === '/admin/staff') return staff?.role === 'owner';
+    if (staff?.role === 'seller') return item.path === '/admin/orders';
+    return true;
+  }), [staff?.role]);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
 
@@ -80,13 +90,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   const commandResults = useMemo(() => {
     const q = commandQuery.trim().toLowerCase();
-    if (!q) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
+    if (!q) return navigation;
+    return navigation.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.keywords.includes(q),
     );
-  }, [commandQuery]);
+  }, [commandQuery, navigation]);
 
   const openPalette = () => {
     setCommandQuery('');
@@ -95,8 +105,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F7F1E5] text-[#4A3A0B] flex flex-col lg:flex-row">
+      <a className="skip-content" href="#admin-main">К содержанию</a>
       {/* Desktop Sticky Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:sticky lg:top-0 lg:h-screen bg-[#FAF6F0] border-r border-[#E6DDD0] px-4 py-6 justify-between">
+      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto bg-[#FAF6F0] border-r border-[#E6DDD0] px-4 py-6 justify-between">
         <div className="space-y-6">
           {/* Brand Lockup */}
           <button
@@ -138,7 +149,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
           {/* Navigation */}
           <nav className="space-y-1" aria-label="Разделы админки">
-            {NAV_ITEMS.map((item) => {
+            {navigation.map((item) => {
               const Icon = item.icon;
               const isActive = activePath === item.path;
               const showBadge = item.path === '/admin/orders' && pendingOrdersCount > 0;
@@ -197,7 +208,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               className="w-full min-h-[38px] px-3.5 py-2 rounded-full border border-[#E6DDD0] bg-white/70 hover:bg-white text-[#7A695D] hover:text-[#4A3A0B] text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98]"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Выйти</span>
+              <span className="max-[400px]:sr-only">Выйти</span>
             </button>
           </div>
         </div>
@@ -205,7 +216,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
       {/* Mobile Slim Sticky Top Header */}
       <header className="lg:hidden sticky top-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#E6DDD0]">
-        <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="px-3 py-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => navigate('/admin')}
@@ -216,7 +227,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               <span className="font-serif text-sm tracking-[0.06em] uppercase text-[#4A3A0B] block leading-none">
                 Amina Kids
               </span>
-              <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#C88B80] block mt-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C88B80] block mt-0.5">
                 Amina OS
               </span>
             </div>
@@ -227,31 +238,31 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               type="button"
               onClick={openPalette}
               aria-label="Быстрый переход"
-              className="min-h-[36px] min-w-[36px] rounded-full bg-white border border-[#E6DDD0] text-[#4A3A0B] inline-flex items-center justify-center cursor-pointer"
+              className="min-h-11 min-w-11 rounded-full bg-white border border-[#E6DDD0] text-[#4A3A0B] inline-flex items-center justify-center cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
             </button>
             <a
               href="/"
-              className="min-h-[36px] px-3 rounded-full bg-white border border-[#E6DDD0] text-[11px] font-medium text-[#4A3A0B] inline-flex items-center gap-1"
+              className="min-h-11 min-w-11 justify-center px-2 rounded-full bg-white border border-[#E6DDD0] text-[11px] font-medium text-[#4A3A0B] inline-flex items-center gap-1"
             >
-              <span>Сайт</span>
-              <ExternalLink className="w-3 h-3 text-[#7A695D]" />
+              <span className="max-[400px]:sr-only">Сайт</span>
+              <ExternalLink className="w-4 h-4 text-[#7A695D]" />
             </a>
             <button
               type="button"
               onClick={() => supabase.auth.signOut()}
-              className="min-h-[36px] px-3 rounded-full border border-[#E6DDD0] bg-white text-[11px] font-medium text-[#7A695D] hover:text-[#4A3A0B] inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-11 min-w-11 justify-center px-2 rounded-full border border-[#E6DDD0] bg-white text-[11px] font-medium text-[#7A695D] hover:text-[#4A3A0B] inline-flex items-center gap-1 cursor-pointer"
             >
-              <LogOut className="w-3 h-3" />
-              <span>Выйти</span>
+              <LogOut className="w-4 h-4" />
+              <span className="max-[400px]:sr-only">Выйти</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 pb-24 lg:pb-10">
+      <main id="admin-main" tabIndex={-1} className="flex-1 min-w-0 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9 space-y-6 sm:space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E6DDD0] pb-5">
             <div>
@@ -267,15 +278,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
           {children}
         </div>
-      </div>
+      </main>
 
       {/* Native Mobile Bottom Tab Bar */}
       <nav
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E6DDD0] px-1 pt-1.5 pb-safe"
         aria-label="Разделы админки (мобильная навигация)"
       >
-        <div className="grid grid-cols-7 gap-0.5 pb-1.5">
-          {NAV_ITEMS.map((item) => {
+        <div className={`grid gap-0 sm:gap-1 pb-1.5 ${navigation.length >= 8 ? 'grid-cols-8' : navigation.length === 7 ? 'grid-cols-7' : navigation.length === 1 ? 'grid-cols-1' : 'grid-cols-6'}`}>
+          {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = activePath === item.path;
             const hasPending = item.path === '/admin/orders' && pendingOrdersCount > 0;
@@ -300,7 +311,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     <span className="absolute -top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#E2A69B] ring-2 ring-[#FAF6F0]" />
                   )}
                 </span>
-                <span className="truncate max-w-full">{item.mobileLabel}</span>
+                <span className="max-w-full leading-tight">{item.mobileLabel}</span>
               </button>
             );
           })}

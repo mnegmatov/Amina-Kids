@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /review
 
-Sitemap: https://aminakids.netlify.app/sitemap.xml
+Sitemap: https://amina-kids.mnegmatov0211.workers.dev/sitemap.xml

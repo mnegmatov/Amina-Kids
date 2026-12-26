@@ -1,6 +1,10 @@
+import { StaffContext, useStaff } from './staff/staffContext';
+import { AdminStaffPage } from './staff/AdminStaffPage';
+import { StaffPasswordPage } from './staff/StaffPasswordPage';
 import React, { useEffect, useState } from 'react';
 import { useAdminAuth } from './useAdminAuth';
 import { navigate } from './navigation';
+import { AdminTotp } from './AdminTotp';
 import { AdminLoginPage } from './AdminLoginPage';
 import { AdminAccessDenied } from './AdminAccessDenied';
 import { AdminDashboard } from './AdminDashboard';
@@ -34,17 +38,21 @@ function usePathname(): string {
 }
 
 export default function AdminApp() {
-  const { status, user } = useAdminAuth();
   const pathname = usePathname();
+  return /^\/admin\/password\/?$/.test(pathname) ? <StaffPasswordPage /> : <AdminRoutes pathname={pathname} />;
+}
+
+function AdminRoutes({ pathname }: { pathname: string }) {
+  const { status, user, factorId, staff } = useAdminAuth();
   const isOnLoginPath = pathname === LOGIN_PATH || pathname === `${LOGIN_PATH}/`;
 
   useEffect(() => {
     if (status === 'signed-out' && !isOnLoginPath) {
       navigate(LOGIN_PATH);
     } else if (status === 'admin' && isOnLoginPath) {
-      navigate(DASHBOARD_PATH);
+      navigate(staff?.role === 'seller' ? ORDERS_PATH : DASHBOARD_PATH);
     }
-  }, [status, isOnLoginPath]);
+  }, [status, isOnLoginPath, staff?.role]);
 
   if (status === 'loading') {
     return <AdminLoadingScreen />;
@@ -54,8 +62,25 @@ export default function AdminApp() {
     return <AdminAccessDenied email={user?.email} />;
   }
 
-  if (status === 'signed-out') {
-    return <AdminLoginPage />;
+  if (status === 'mfa-required') {
+    return <main className="mx-auto max-w-md px-4 py-12"><AdminTotp factorId={factorId} /></main>;
+  }
+
+  if (status === 'signed-out') return <AdminLoginPage />;
+
+  return <StaffContext.Provider value={staff ?? null}>
+    <AdminScreen pathname={pathname.replace(/\/$/, '')} user={user} />
+  </StaffContext.Provider>;
+}
+
+function AdminScreen({ pathname, user }: { pathname: string; user: import('@supabase/supabase-js').User | null }) {
+  const staff = useStaff();
+  if (staff?.role === 'seller') {
+    return pathname === ORDERS_PATH || pathname === DASHBOARD_PATH
+      ? <AdminOrdersPage user={user} /> : <AdminAccessDenied email={user?.email} />;
+  }
+  if (pathname === '/admin/staff') {
+    return staff?.role === 'owner' ? <AdminStaffPage user={user} /> : <AdminAccessDenied email={user?.email} />;
   }
 
   if (pathname === PRODUCTS_PATH || pathname === `${PRODUCTS_PATH}/`) {

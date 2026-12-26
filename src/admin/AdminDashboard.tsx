@@ -1,3 +1,4 @@
+import { useStaff } from './staff/staffContext';
 import React, { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
@@ -22,6 +23,7 @@ import { AdminStockSummary, fetchAdminStockSummary } from './products/adminProdu
 import { getPrimaryProductImage } from './products/productImages';
 import { AdminDashboardOrder, AdminOrderStats, DailyRevenuePoint, fetchAdminOrderStats } from './adminAnalytics';
 import { DELIVERY_LABELS, ORDER_STATUS_LABELS, OrderStatus, updateAdminOrderStatus } from './orders/adminOrders';
+import { AdminTotp } from './AdminTotp';
 import { AdminShell } from './AdminShell';
 
 interface AdminDashboardProps {
@@ -103,6 +105,7 @@ function buildSparkPath(points: DailyRevenuePoint[], width: number, height: numb
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
+  const staff = useStaff();
   const [stock, setStock] = useState<AdminStockSummary | null>(null);
   const [orderStats, setOrderStats] = useState<AdminOrderStats | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -541,6 +544,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
           ))}
         </div>
       </div>
+      {staff?.role === 'owner' && <div className="mt-6">
+        {user?.factors?.some(({ status, factor_type }) => status === 'verified' && factor_type === 'totp')
+          ? <p className="text-sm text-[#4A3A0B]">Двухэтапный вход подключён.</p>
+          : <AdminTotp />}
+      </div>}
     </AdminShell>
   );
 };

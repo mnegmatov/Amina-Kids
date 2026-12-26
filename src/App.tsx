@@ -54,9 +54,13 @@ function parseCategory(value: string | null): ProductCategory | 'all' {
 }
 
 export default function App() {
-  const [activePage, setActivePage] = useState<PageType>('home');
+  const [activePage, setActivePage] = useState<PageType>(() => {
+    const params = new URLSearchParams(location.search);
+    const page = parsePage(params.get('page'));
+    return params.get('product') || page === 'product' ? 'catalog' : page ?? 'home';
+  });
   const [activeCategory, setActiveCategory] = useState<ProductCategory | 'all'>(
-    'all'
+    () => parseCategory(new URLSearchParams(location.search).get('cat'))
   );
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -595,7 +599,8 @@ export default function App() {
   }, [activePage, activeCategory, selectedProduct]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F1E5] text-[#4A3A0B] font-sans antialiased selection:bg-[#E2A69B] selection:text-white">
+    <div className="min-h-screen flex flex-col bg-[#F7F1E5] text-[#4A3A0B] font-sans antialiased selection:bg-[#E2A69B] selection:text-[#2C2008]">
+      <a className="skip-content" href="#shop-main">К содержанию</a>
       {/* Header */}
       <Header
         activePage={activePage}
@@ -623,7 +628,7 @@ export default function App() {
         </div>
       )}
       {/* Main Content */}
-      <main className="flex-1">
+      <main id="shop-main" tabIndex={-1} className="flex-1">
         {productsLoading && (activePage === 'home' || activePage === 'catalog' || activePage === 'wishlist') ? (
           <ProductsSkeleton />
         ) : (

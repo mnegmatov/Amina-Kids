@@ -25,3 +25,8 @@ export const supabase = createClient(
   supabaseUrl,
   supabasePublishableKey
 )
+export function passwordRecoveryClient() {
+  return createClient(supabaseUrl, supabasePublishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'amina-staff-password' },
+  });
+}

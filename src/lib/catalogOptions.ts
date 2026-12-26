@@ -36,6 +36,36 @@ export function ageBandsOverlap(left: AgeBand, right: AgeBand) {
   return Boolean(a && b && a.from < b.to && b.from < a.to);
 }
 
+export type AgeRange = readonly [minimum: number, maximum: number];
+
+export const AGE_STOPS: readonly number[] = [AGE_OPTIONS[0].from, ...AGE_OPTIONS.map(({ to }) => to)];
+export const FULL_AGE_RANGE: AgeRange = [AGE_STOPS[0], AGE_STOPS[AGE_STOPS.length - 1]];
+
+export function ageRangeForBands(bands: AgeBand[]): AgeRange | null {
+  const intervals = EDITOR_AGE_OPTIONS.filter(({ id }) => bands.includes(id));
+  if (!intervals.length) return null;
+  return [Math.min(...intervals.map(({ from }) => from)), Math.max(...intervals.map(({ to }) => to))];
+}
+
+export function ageBandsForRange([min, max]: AgeRange): AgeBand[] {
+  // 11 years is the only legacy boundary absent from the current stops.
+  if (min === 132 && max >= 168) {
+    return ['11-14y', ...AGE_OPTIONS.filter(({ from, to }) => from >= 168 && to <= max).map(({ id }) => id)];
+  }
+  return AGE_OPTIONS.filter(({ from, to }) => from < max && min < to).map(({ id }) => id);
+}
+
+const agePlural = new Intl.PluralRules('ru');
+export function formatAge(months: number): string {
+  const inYears = months >= 24;
+  const count = inYears ? months / 12 : months;
+  const category = agePlural.select(count);
+  const unit = inYears
+    ? category === 'one' ? 'год' : category === 'few' ? 'года' : 'лет'
+    : category === 'one' ? 'месяц' : category === 'few' ? 'месяца' : 'месяцев';
+  return `${count} ${unit}`;
+}
+
 export interface CatalogDetails {
   country?: string;
   packageContents?: string;
@@ -73,16 +103,19 @@ export function variantChoices(product: Product, color: ProductColor) {
   }));
 }
 
-export function matchesCatalogVariant(product: Product, sizes: string[], colors: string[], ages: AgeBand[]) {
-  if (!sizes.length && !colors.length && !ages.length) return true;
+export function matchesCatalogVariant(product: Product, sizes: string[], colors: string[], ageRange: AgeRange | null) {
+  if (!sizes.length && !colors.length && !ageRange) return true;
+  const matchesRange = (bands: AgeBand[]) => !ageRange || EDITOR_AGE_OPTIONS.some(
+    ({ id, from, to }) => bands.includes(id) && from < ageRange[1] && ageRange[0] < to,
+  );
   const matchesAge = (size: string) => {
     const specific = product.catalogDetails?.sizeAges?.find((row) => row.size === size)?.age;
     const bands = specific ? [specific] : product.catalogDetails?.ageBands?.length
       ? product.catalogDetails.ageBands : LEGACY_AGES[product.ageGroup] ?? [];
-    return !ages.length || ages.some((age) => bands.some((band) => ageBandsOverlap(band, age)));
+    return matchesRange(bands);
   };
   if (!sizes.length && !colors.length) {
-    return ages.some((age) => productAgeBands(product).some((band) => ageBandsOverlap(band, age)));
+    return matchesRange(productAgeBands(product));
   }
   return product.colors.some((color) => {
     if (colors.length && !colors.includes(color.hex)) return false;

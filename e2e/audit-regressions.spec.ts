@@ -35,7 +35,7 @@ async function mockAdmin(page: Page, looks: Array<Record<string, unknown>>, onPu
       refresh_token: 'ref', user: adminUser,
     } });
     if (path === '/auth/v1/user') return route.fulfill({ json: adminUser });
-    if (path === '/rest/v1/admin_users') return route.fulfill({ json: [{ user_id: ADMIN_ID }] });
+    if (path === '/rest/v1/rpc/get_staff_session') return route.fulfill({ json: { role: 'owner', display_name: 'QA', allowed: true, can_manage_staff: true } });
     if (path === '/rest/v1/products') return route.fulfill({ json: [baseProduct] });
     if (path === '/rest/v1/product_variants') return route.fulfill({ json: [
       { id: 1, product_id: baseProduct.id, color_name: 'Молочный', color_hex: '#F5EFE6', size: '98', stock_quantity: 2 },
@@ -108,7 +108,7 @@ test('direct product link back navigation, stock badge, review retry and product
   await expect(page.getByRole('heading', { name: 'Платье SEO', level: 1 })).toBeVisible();
   await expect(page.getByText('Нет в наличии', { exact: true }).first()).toBeVisible();
   await expect(page).toHaveTitle('Платье SEO — AMINA KIDS');
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${'https://aminakids.netlify.app'}/?product=qa-stock`);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://amina-kids.mnegmatov0211.workers.dev/?product=qa-stock');
   const jsonLd = await page.locator('#page-jsonld').evaluate((element) => element.textContent ?? '');
   expect(jsonLd).toContain('"@type":"Product"');
   await page.getByRole('button', { name: 'Назад' }).click();
@@ -213,4 +213,42 @@ test('product cards use a labelled article with non-nested controls', async ({ p
   await openButton.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Платье SEO', level: 1 })).toBeVisible();
+});
+
+test('owner can cancel or confirm removal and keep the former employee in the journal filter', async ({page}) => {
+  await page.setViewportSize({width:320,height:800});
+  await blockExternal(page);
+  await mockAdmin(page, []);
+  const employee = { user_id: 'qa-manager', display_name: 'А'.repeat(65), email: 'manager@example.test', role: 'manager' };
+  let removals = 0;
+  await page.route('**/rpc/list_staff', route => route.fulfill({ json: [
+    {user_id:ADMIN_ID, display_name:'Владелец', role:'owner', email:adminUser.email},
+    {...employee, removed_at: removals ? '2026-12-16' : null},
+  ] }));
+  await page.route('**/rpc/remove_staff', route => {
+    expect(route.request().postDataJSON()).toEqual({ p_user: employee.user_id });
+    removals++;
+    return route.fulfill({ status:204 });
+  });
+  await page.goto('/admin/login');
+  await page.getByLabel('Email').fill(adminUser.email);
+  await page.getByLabel('Пароль').fill('pw');
+  await page.getByRole('button',{name:'Войти'}).click();
+  await page.waitForURL('**/admin');
+  await page.goto('/admin/staff');
+  const remove = page.getByRole('button',{name:'Удалить сотрудника'});
+  await expect(remove).toHaveCount(1);
+  expect(await page.evaluate(()=>document.body.scrollWidth)).toBe(320);
+  await remove.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button',{name:'Отмена'})).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(removals).toBe(0);
+  await remove.click();
+  await dialog.getByRole('button',{name:'Удалить',exact:true}).click();
+  await expect(page.getByText('Сотрудник удалён. Доступ закрыт.')).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await expect(page.locator('option[value="qa-manager"]')).toContainText('удалён');
+  expect(removals).toBe(1);
 });
