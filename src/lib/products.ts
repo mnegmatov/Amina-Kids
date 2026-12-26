@@ -136,24 +136,43 @@ export function mapSupabaseProductToProduct(
   };
 }
 
+const PRODUCT_COLUMNS =
+  'id, name, category_id, subcategory, price, old_price, discount, rating, reviews_count, is_new, is_hit, in_stock, description, composition, care, gender, age_group, images, catalog_details, archived_at, show_on_home, show_in_catalog, collection_id';
+const VARIANT_COLUMNS =
+  'id, product_id, color_name, color_hex, size, stock_quantity';
+
 /**
  * Fetches all products and their variants from Supabase and returns them
  * mapped to `Product[]`. Throws on any Supabase error so the caller can
  * decide how to fall back (see `App.tsx`).
  */
 export async function fetchProductsFromSupabase(includeArchived = false): Promise<Product[]> {
+  let productsQuery = supabase.from('products').select(PRODUCT_COLUMNS);
+  if (!includeArchived) {
+    productsQuery = productsQuery.is('archived_at', null);
+  }
   const [productsResult, variantsResult] = await Promise.all([
-    supabase.from('products').select('*'),
-    supabase.from('product_variants').select('*'),
+    productsQuery,
+    supabase.from('product_variants').select(VARIANT_COLUMNS),
   ]);
 
   if (productsResult.error) throw productsResult.error;
   if (variantsResult.error) throw variantsResult.error;
 
-  const variants = (variantsResult.data ?? []) as SupabaseVariantRow[];
-  const products = (productsResult.data ?? []) as SupabaseProductRow[];
+  const variants = (variantsResult.data ?? []) as unknown as SupabaseVariantRow[];
+  const products = (productsResult.data ?? []) as unknown as SupabaseProductRow[];
+
+  const variantsByProduct = new Map<string, SupabaseVariantRow[]>();
+  for (const variant of variants) {
+    const list = variantsByProduct.get(variant.product_id);
+    if (list) {
+      list.push(variant);
+    } else {
+      variantsByProduct.set(variant.product_id, [variant]);
+    }
+  }
 
   return products
     .filter((row) => includeArchived || row.archived_at == null)
-    .map((row) => mapSupabaseProductToProduct(row, variants));
+    .map((row) => mapSupabaseProductToProduct(row, variantsByProduct.get(row.id) ?? []));
 }

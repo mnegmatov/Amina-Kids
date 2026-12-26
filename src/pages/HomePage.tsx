@@ -1,10 +1,10 @@
 import type { ProductCollection } from '../lib/collections';
 import type { ShopLook } from '../lib/shopLooks';
 import { LEGACY_AGES, ageBandsOverlap, productAgeBands } from '../lib/catalogOptions';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import { Product, ProductCategory, ProductColor } from '../types';
-import { CATEGORIES_INFO } from '../data/products';
+import { CATEGORIES_INFO } from '../data/categories';
 import { imageAttributes } from '../lib/images';
 import { ProductCard } from '../components/ProductCard';
 import { ShopTheLook } from '../components/ShopTheLook';
@@ -65,6 +65,7 @@ function CollectionCarousel({ title, children }: React.PropsWithChildren<{ title
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
   }, []);
 
+  const itemCount = React.Children.count(children);
   useEffect(() => {
     updateScrollState();
     const el = track.current;
@@ -78,7 +79,7 @@ function CollectionCarousel({ title, children }: React.PropsWithChildren<{ title
       observer?.disconnect();
       window.removeEventListener('resize', updateScrollState);
     };
-  }, [updateScrollState, children]);
+  }, [updateScrollState, itemCount]);
 
   const scroll = (direction: number) => track.current?.scrollBy({
     left: direction * track.current.clientWidth * 0.75,
@@ -129,8 +130,32 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [selectedAge, setSelectedAge] = useState<'0-2' | '2-5' | '6-10'>('2-5');
 
-  const ageFiltered = products.filter((p) => productAgeBands(p).some((band) => LEGACY_AGES[selectedAge]?.some((age) => ageBandsOverlap(age, band)))).slice(0, 4);
-  const displayProducts = ageFiltered.length > 0 ? ageFiltered : products.slice(0, 4);
+  const wishlistIdSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+
+  const displayProducts = useMemo(() => {
+    const ageFiltered = products
+      .filter((p) =>
+        productAgeBands(p).some((band) =>
+          LEGACY_AGES[selectedAge]?.some((age) => ageBandsOverlap(age, band)),
+        ),
+      )
+      .slice(0, 4);
+    return ageFiltered.length > 0 ? ageFiltered : products.slice(0, 4);
+  }, [products, selectedAge]);
+
+  const homeCollections = useMemo(() => {
+    const byId = new Map<string, Product>(products.map((product) => [product.id, product]));
+    return collections
+      .filter((collection) => collection.home_visible)
+      .map((collection) => ({
+        collection,
+        items: [...new Set<string>(collection.home_product_ids ?? [])].flatMap((id) => {
+          const product = byId.get(id);
+          return product ? [product] : [];
+        }),
+      }))
+      .filter(({ items }) => items.length > 0);
+  }, [collections, products]);
 
   return (
     <div className="pb-16 sm:pb-20">
@@ -166,10 +191,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                   }`}
                 >
                   {isActive && (
-                    <motion.span
-                      layoutId="home-age-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 bg-[#4A3A0B] rounded-full shadow-xs"
+                    <span
+                      className="absolute inset-0 bg-[#4A3A0B] rounded-full shadow-xs transition-opacity duration-200"
                     />
                   )}
                   <span className="relative z-10 whitespace-nowrap">{tab.label}</span>
@@ -180,7 +203,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <AnimatePresence mode="wait">
-          <motion.div
+          <m.div
             key={selectedAge}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -201,14 +224,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                   key={product.id}
                   product={product}
                   onOpenQuickView={onOpenQuickView}
-                  onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz)}
+                  onAddToCart={onAddToCart}
                   onToggleWishlist={onToggleWishlist}
-                  isWishlisted={wishlistIds.includes(product.id)}
+                  isWishlisted={wishlistIdSet.has(product.id)}
                   onSelectProduct={onSelectProduct}
                 />
               ))}
             </div>
-          </motion.div>
+          </m.div>
         </AnimatePresence>
 
         <div className="flex justify-center mt-7">
@@ -223,21 +246,22 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {collections.filter((collection) => collection.home_visible).map((collection) => {
-        const byId = new Map<string, Product>(products.map((product) => [product.id, product]));
-        const items = [...new Set<string>(collection.home_product_ids ?? [])].flatMap((id) => {
-          const product = byId.get(id);
-          return product ? [product] : [];
-        });
-        return items.length > 0 && (
-          <CollectionCarousel key={collection.id} title={collection.home_title || collection.name}>
-            {items.map((product) => <div key={product.id} className="w-[45%] shrink-0 snap-start sm:w-[30%] lg:w-[23%]">
-              <ProductCard product={product} onOpenQuickView={onOpenQuickView} onAddToCart={onAddToCart}
-                onToggleWishlist={onToggleWishlist} isWishlisted={wishlistIds.includes(product.id)} onSelectProduct={onSelectProduct} />
-            </div>)}
-          </CollectionCarousel>
-        );
-      })}
+      {homeCollections.map(({ collection, items }) => (
+        <CollectionCarousel key={collection.id} title={collection.home_title || collection.name}>
+          {items.map((product) => (
+            <div key={product.id} className="w-[45%] shrink-0 snap-start sm:w-[30%] lg:w-[23%]">
+              <ProductCard
+                product={product}
+                onOpenQuickView={onOpenQuickView}
+                onAddToCart={onAddToCart}
+                onToggleWishlist={onToggleWishlist}
+                isWishlisted={wishlistIdSet.has(product.id)}
+                onSelectProduct={onSelectProduct}
+              />
+            </div>
+          ))}
+        </CollectionCarousel>
+      ))}
 
       {/* 3. Editorial Categories */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-14 sm:mt-20">

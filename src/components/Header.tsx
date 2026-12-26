@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { shopHours, shopWhatsAppNumber, shopWhatsAppUrl } from '../data/storeContacts';
 import { PageType, Product, ProductCategory } from '../types';
@@ -19,7 +19,7 @@ import { imageAttributes } from '../lib/images';
 import { matchesProductSearch } from '../lib/catalogOptions';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 interface HeaderProps {
   activePage: PageType;
@@ -33,7 +33,7 @@ interface HeaderProps {
   onSearchInCatalog?: (query: string) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+export const Header: React.FC<HeaderProps> = React.memo(({
   activePage,
   onNavigate,
   cartCount,
@@ -60,9 +60,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Focus search input when opened
   useEffect(() => {
-    if (searchOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 50);
-    }
+    if (!searchOpen) return;
+    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
   }, [searchOpen]);
 
   // Close mobile drawer on desktop resize
@@ -76,9 +76,13 @@ export const Header: React.FC<HeaderProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, [mobileMenuOpen]);
 
-  const filteredProducts = searchQuery.trim()
-    ? products.filter((p) => matchesProductSearch(p, searchQuery))
-    : [];
+  const filteredProducts = useMemo(
+    () =>
+      searchQuery.trim()
+        ? products.filter((p) => matchesProductSearch(p, searchQuery))
+        : [],
+    [products, searchQuery],
+  );
 
   const popularSearches = ['Платье', 'Комбинезон', 'Комплект', 'Пеленка', 'Для малышей'];
 
@@ -127,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <AnimatePresence mode="wait" initial={false}>
                 {mobileMenuOpen ? (
-                  <motion.div
+                  <m.div
                     key="close"
                     initial={{ opacity: 0, rotate: -90, scale: 0.85 }}
                     animate={{ opacity: 1, rotate: 0, scale: 1 }}
@@ -135,9 +139,9 @@ export const Header: React.FC<HeaderProps> = ({
                     transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
                   >
                     <X className="w-6 h-6" />
-                  </motion.div>
+                  </m.div>
                 ) : (
-                  <motion.div
+                  <m.div
                     key="menu"
                     initial={{ opacity: 0, rotate: 90, scale: 0.85 }}
                     animate={{ opacity: 1, rotate: 0, scale: 1 }}
@@ -145,7 +149,7 @@ export const Header: React.FC<HeaderProps> = ({
                     transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
                   >
                     <Menu className="w-6 h-6" />
-                  </motion.div>
+                  </m.div>
                 )}
               </AnimatePresence>
             </button>
@@ -186,10 +190,8 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   {link.label}
                   {isActive && (
-                    <motion.span
-                      layoutId="header-active-nav"
-                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                      className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#E2A69B] rounded-full"
+                    <span
+                      className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[#E2A69B] rounded-full transition-opacity duration-200"
                     />
                   )}
                 </button>
@@ -219,7 +221,7 @@ export const Header: React.FC<HeaderProps> = ({
               <Heart className={`w-[19px] h-[19px] transition-transform ${wishlistCount > 0 ? 'text-[var(--rose-accent)] fill-[#E2A69B]' : ''}`} />
               <AnimatePresence>
                 {wishlistCount > 0 && (
-                  <motion.span
+                  <m.span
                     key={wishlistCount}
                     initial={{ scale: 0.5, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
@@ -228,7 +230,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="absolute top-1.5 right-1 bg-[var(--rose-accent)] text-white text-[10px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
                   >
                     {wishlistCount}
-                  </motion.span>
+                  </m.span>
                 )}
               </AnimatePresence>
             </button>
@@ -242,7 +244,7 @@ export const Header: React.FC<HeaderProps> = ({
               <ShoppingBag className="w-[20px] h-[20px]" />
               <AnimatePresence>
                 {cartCount > 0 && (
-                  <motion.span
+                  <m.span
                     key={cartCount}
                     initial={{ scale: 0.5, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
@@ -251,7 +253,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="absolute top-1.5 right-1 bg-[var(--rose-accent)] text-white text-[10px] min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
                   >
                     {cartCount}
-                  </motion.span>
+                  </m.span>
                 )}
               </AnimatePresence>
             </button>
@@ -270,7 +272,7 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-modal="true"
                 aria-label="Поиск по каталогу"
               >
-                <motion.div
+                <m.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
@@ -281,7 +283,7 @@ export const Header: React.FC<HeaderProps> = ({
                     setSearchQuery('');
                   }}
                 />
-                <motion.div
+                <m.div
                   ref={searchDialogRef}
                   initial={{ opacity: 0, scale: 0.96, y: -10 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -411,7 +413,7 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     </div>
                   )}
-                </motion.div>
+                </m.div>
               </div>
             )}
           </AnimatePresence>,
@@ -430,7 +432,7 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-label="Главное меню навигации"
               >
                 {/* Full Viewport Backdrop */}
-                <motion.div
+                <m.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
@@ -441,7 +443,7 @@ export const Header: React.FC<HeaderProps> = ({
                 />
 
                 {/* Drawer Panel */}
-                <motion.aside
+                <m.aside
                   ref={mobileMenuRef}
                   initial={{ transform: 'translateX(-100%)' }}
                   animate={{ transform: 'translateX(0%)' }}
@@ -628,7 +630,7 @@ export const Header: React.FC<HeaderProps> = ({
                       {shopHours} • Худжанд
                     </p>
                   </div>
-                </motion.aside>
+                </m.aside>
               </div>
             )}
           </AnimatePresence>,
@@ -636,4 +638,4 @@ export const Header: React.FC<HeaderProps> = ({
         )}
     </header>
   );
-};
+});

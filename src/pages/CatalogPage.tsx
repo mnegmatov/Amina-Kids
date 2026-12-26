@@ -8,7 +8,7 @@ import { imageAttributes } from '../lib/images';
 import { SlidersHorizontal, X, RotateCcw, Search, LayoutGrid, Square, Check, Sparkles } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 function formatModelCount(count: number): string {
   const mod10 = count % 10;
@@ -99,8 +99,34 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     accessories: 'Аксессуары',
   };
 
-  const availableColors = [...new Map<string, ProductColor>(products.flatMap((product) => product.colors).map((color) => [color.hex, color])).values()];
-  const availableSizes = [...new Set<string>(products.flatMap((product) => product.sizes))].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }));
+  const wishlistIdSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+
+  const { availableColors, availableSizes, collectionCounts, categoryCounts } = useMemo(() => {
+    const colorMap = new Map<string, ProductColor>();
+    const sizeSet = new Set<string>();
+    const colCounts = new Map<string, number>();
+    const catCounts: Record<string, number> = {};
+
+    for (const product of products) {
+      for (const color of product.colors) {
+        if (!colorMap.has(color.hex)) colorMap.set(color.hex, color);
+      }
+      for (const size of product.sizes) {
+        sizeSet.add(size);
+      }
+      if (product.collectionId) {
+        colCounts.set(product.collectionId, (colCounts.get(product.collectionId) ?? 0) + 1);
+      }
+      catCounts[product.category] = (catCounts[product.category] ?? 0) + 1;
+    }
+
+    return {
+      availableColors: [...colorMap.values()],
+      availableSizes: [...sizeSet].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true })),
+      collectionCounts: colCounts,
+      categoryCounts: catCounts,
+    };
+  }, [products]);
   const sizeFilter = (
     <fieldset className="space-y-2 border-t border-[#E8E0D5] pt-3">
       <legend className="text-xs font-bold">Размер</legend>
@@ -191,7 +217,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {collections.map((collection) => {
-              const count = products.filter((p) => p.collectionId === collection.id).length;
+              const count = collectionCounts.get(collection.id) ?? 0;
               return (
                 <button key={collection.id} aria-pressed={collectionId === collection.id}
                   onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
@@ -297,7 +323,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   >
                     <span>{cat.label}</span>
                     <span className="text-[10px] text-[#7A695D]">
-                      {cat.id === 'all' ? products.length : products.filter((p) => p.category === cat.id).length}
+                      {cat.id === 'all' ? products.length : categoryCounts[cat.id] ?? 0}
                     </span>
                   </button>
                 </li>
@@ -423,8 +449,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 <span className="text-xs text-[#7A695D] font-medium">Применено:</span>
                 <AnimatePresence>
                   {filters.category !== 'all' && (
-                    <motion.span
-                      layout
+                    <m.span
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
@@ -439,11 +464,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
-                    </motion.span>
+                    </m.span>
                   )}
                   {filters.ageRange && (
-                    <motion.span
-                      layout
+                    <m.span
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
@@ -458,11 +482,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
-                    </motion.span>
+                    </m.span>
                   )}
                   {filters.colors.map((hex) => (
-                    <motion.span
-                      layout
+                    <m.span
                       key={hex}
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
@@ -479,11 +502,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
-                    </motion.span>
+                    </m.span>
                   ))}
                   {filters.onlyDiscount && (
-                    <motion.span
-                      layout
+                    <m.span
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
@@ -498,7 +520,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
-                    </motion.span>
+                    </m.span>
                   )}
                 </AnimatePresence>
               <button
@@ -540,9 +562,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   priority={index === 0}
                   imageSizes={mobileGridCols === 1 ? '(max-width: 640px) 92vw, (max-width: 1024px) 44vw, 320px' : '(max-width: 640px) 44vw, (max-width: 1024px) 44vw, 320px'}
                   onOpenQuickView={onOpenQuickView}
-                  onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz)}
+                  onAddToCart={onAddToCart}
                   onToggleWishlist={onToggleWishlist}
-                  isWishlisted={wishlistIds.includes(product.id)}
+                  isWishlisted={wishlistIdSet.has(product.id)}
                   onSelectProduct={onSelectProduct}
                 />
               ))}
@@ -561,7 +583,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             aria-label="Фильтры каталога"
           >
             {/* Backdrop */}
-            <motion.div
+            <m.div
               onClick={() => setMobileFilterOpen(false)}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -571,7 +593,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             />
 
             {/* Sheet Container */}
-            <motion.div
+            <m.div
               ref={filterSheetRef}
               initial={{ transform: 'translateY(100%)' }}
               animate={{ transform: 'translateY(0%)' }}
@@ -687,7 +709,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   </span>
                 </button>
               </div>
-            </motion.div>
+            </m.div>
           </div>
         )}
       </AnimatePresence>

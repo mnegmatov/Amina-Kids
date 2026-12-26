@@ -1,11 +1,11 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
 import { catalogImageAttributes } from '../lib/images';
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Product, ProductColor } from '../types';
 import { Heart, Check, X } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { ProductRating } from './ProductRating';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 interface ProductCardProps {
   product: Product;
@@ -20,7 +20,7 @@ interface ProductCardProps {
 
 const FALLBACK_COLOR: ProductColor = { name: 'Базовый', hex: '#F7F1E5' };
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+export const ProductCard: React.FC<ProductCardProps> = React.memo(({
   product,
   priority = false,
   imageSizes = '(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 280px',
@@ -33,20 +33,41 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const [selectedColor, setSelectedColor] = useState<ProductColor>(
     product.colors[0] ?? FALLBACK_COLOR
   );
-  const availableSizes = variantChoices(product, selectedColor).filter(({ stock }) => stock > 0);
+  const availableSizes = useMemo(
+    () => variantChoices(product, selectedColor).filter(({ stock }) => stock > 0),
+    [product, selectedColor]
+  );
   const isOutOfStock = !product.inStock || availableSizes.length === 0;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [sizePickerOpen, setSizePickerOpen] = useState(false);
   const [addedSize, setAddedSize] = useState<string | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
 
-  const images = imagesForColor(product, selectedColor);
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const images = useMemo(
+    () => imagesForColor(product, selectedColor),
+    [product, selectedColor]
+  );
   const currentImage = images[activeImageIndex] ?? images[0] ?? '/editorial/photo-pending.png';
 
   const addWithSize = (size: string) => {
     onAddToCart(product, selectedColor, size);
     setSizePickerOpen(false);
     setAddedSize(size);
-    setTimeout(() => setAddedSize((current) => (current === size ? null : current)), 1600);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      addedTimerRef.current = null;
+      setAddedSize((current) => (current === size ? null : current));
+    }, 1600);
   };
 
   const handleAdd = (e: React.MouseEvent) => {
@@ -137,7 +158,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         {/* Subtle Heart Wishlist Button Top Right */}
-        <motion.button
+        <m.button
           type="button"
           whileTap={{ scale: 0.88 }}
           onClick={(e) => {
@@ -151,7 +172,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           }`}
           aria-label={isWishlisted ? 'Удалить из избранного' : 'Добавить в избранное'}
         >
-          <motion.span
+          <m.span
             key={isWishlisted ? 'wishlisted' : 'unwishlisted'}
             initial={{ scale: 0.85 }}
             animate={{ scale: 1 }}
@@ -159,8 +180,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             className="flex items-center justify-center"
           >
             <Heart className={`w-4 h-4 ${isWishlisted ? 'fill-current' : ''}`} />
-          </motion.span>
-        </motion.button>
+          </m.span>
+        </m.button>
       </div>
 
       {/* Clean Info Stack matching Concept 2 */}
@@ -191,10 +212,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   >
                     <span className="relative w-3 h-3 rounded-full block">
                       {isSelected && (
-                        <motion.span
-                          layoutId={`swatch-ring-${product.id}`}
-                          transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                          className="absolute -inset-[2.5px] rounded-full ring-[1.5px] ring-[#E2A69B] pointer-events-none"
+                        <span
+                          className="absolute -inset-[2.5px] rounded-full ring-[1.5px] ring-[#E2A69B] pointer-events-none transition-opacity duration-200"
                         />
                       )}
                       <span
@@ -295,7 +314,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           >
             <AnimatePresence mode="wait" initial={false}>
               {addedSize ? (
-                <motion.span
+                <m.span
                   key="added"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -305,9 +324,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 >
                   <Check className="w-3.5 h-3.5 shrink-0" />
                   <span>Добавлено</span>
-                </motion.span>
+                </m.span>
               ) : (
-                <motion.span
+                <m.span
                   key="idle"
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -315,7 +334,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   transition={{ duration: 0.14 }}
                 >
                   В корзину
-                </motion.span>
+                </m.span>
               )}
             </AnimatePresence>
           </button>
@@ -323,4 +342,4 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       </div>
     </article>
   );
-};
+});

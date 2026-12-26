@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Ruler, Sparkles, UserCheck } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 interface SizeChartModalProps {
   isOpen: boolean;
@@ -56,7 +56,7 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({ isOpen, onClose 
           aria-labelledby="size-chart-title"
         >
           {/* Backdrop */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -66,7 +66,7 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({ isOpen, onClose 
           />
 
           {/* Modal Container */}
-          <motion.div
+          <m.div
             ref={dialogRef}
             initial={{ opacity: 0, transform: 'scale(0.97) translateY(8px)' }}
             animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
@@ -218,7 +218,7 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({ isOpen, onClose 
                 Понятно
               </button>
             </div>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>

@@ -1,7 +1,7 @@
 import React from 'react';
 import { ToastMessage } from '../types';
 import { CheckCircle2, Info, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 interface ToastProps {
   toasts: ToastMessage[];
@@ -13,7 +13,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
     <div className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] inset-x-3 sm:inset-x-auto sm:right-6 z-50 flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none">
       <AnimatePresence initial={false}>
         {toasts.map((toast) => (
-          <motion.div
+          <m.div
             key={toast.id}
             layout
             initial={{ opacity: 0, y: 14, scale: 0.96 }}
@@ -46,7 +46,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          </motion.div>
+          </m.div>
         ))}
       </AnimatePresence>
     </div>

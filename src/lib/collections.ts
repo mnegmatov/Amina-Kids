@@ -37,8 +37,10 @@ function collectionsError(error: unknown, fallback: string): Error {
   );
 }
 
+const COLLECTION_COLUMNS = 'id, name, cover_url, home_visible, home_title, home_product_ids';
+
 export async function fetchProductCollections(): Promise<ProductCollection[]> {
-  const { data, error } = await supabase.from('product_collections').select('*').order('name');
+  const { data, error } = await supabase.from('product_collections').select(COLLECTION_COLUMNS).order('name');
   if (error?.code === '42P01' || error?.code === 'PGRST205') return [];
   if (error) throw collectionsError(error, 'Не удалось загрузить коллекции.');
   return data ?? [];

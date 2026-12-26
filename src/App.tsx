@@ -1,6 +1,6 @@
 import { usePullToRefresh } from './utils/usePullToRefresh';
 import { variantChoices } from './lib/catalogOptions';
-import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   PageType,
   Product,
@@ -10,7 +10,6 @@ import {
   ToastMessage,
 } from './types';
 
-import { PRODUCTS } from './data/products';
 import { isSupabaseConfigured } from './lib/supabase';
 import { fetchProductsFromSupabase } from './lib/products';
 import { fetchProductCollections, type ProductCollection } from './lib/collections';
@@ -21,10 +20,6 @@ import { DEFAULT_DELIVERY_CONFIG, fetchDeliveryConfig, type DeliveryConfig } fro
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { Toast } from './components/Toast';
-import { ProductModal } from './components/ProductModal';
-import { SizeChartModal } from './components/SizeChartModal';
-import { QuickBuyModal } from './components/QuickBuyModal';
-import { CartDrawer } from './components/CartDrawer';
 import { WhatsAppFloat } from './components/WhatsAppFloat';
 import { MAX_CART_QUANTITY } from './lib/stockCheck';
 import { normalizeStoredCart, reconcileCartWithProducts } from './lib/cartStorage';
@@ -32,6 +27,11 @@ import { applyPageSeo } from './lib/seo';
 
 import { HomePage } from './pages/HomePage';
 import { ProductsSkeleton } from './components/ProductsSkeleton';
+
+const ProductModal = lazy(() => import('./components/ProductModal').then((module) => ({ default: module.ProductModal })));
+const SizeChartModal = lazy(() => import('./components/SizeChartModal').then((module) => ({ default: module.SizeChartModal })));
+const QuickBuyModal = lazy(() => import('./components/QuickBuyModal').then((module) => ({ default: module.QuickBuyModal })));
+const CartDrawer = lazy(() => import('./components/CartDrawer').then((module) => ({ default: module.CartDrawer })));
 
 const CatalogPage = lazy(() => import('./pages/CatalogPage').then((module) => ({ default: module.CatalogPage })));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then((module) => ({ default: module.ProductDetailPage })));
@@ -41,6 +41,16 @@ const ShippingPage = lazy(() => import('./pages/ShippingPage').then((module) => 
 const ContactsPage = lazy(() => import('./pages/ContactsPage').then((module) => ({ default: module.ContactsPage })));
 const WishlistPage = lazy(() => import('./pages/WishlistPage').then((module) => ({ default: module.WishlistPage })));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((module) => ({ default: module.PrivacyPage })));
+
+function useHasOpened(isOpen: boolean): boolean {
+  const [hasOpened, setHasOpened] = useState(isOpen);
+  useEffect(() => {
+    if (isOpen && !hasOpened) {
+      setHasOpened(true);
+    }
+  }, [isOpen, hasOpened]);
+  return hasOpened || isOpen;
+}
 
 const VALID_PAGES: PageType[] = ['home', 'catalog', 'product', 'checkout', 'about', 'shipping', 'contacts', 'privacy', 'wishlist'];
 const VALID_CATEGORIES: (ProductCategory | 'all')[] = ['all', 'girls', 'boys', 'babies', 'accessories'];
@@ -90,10 +100,13 @@ export default function App() {
       setLoadError('');
 
       if (!isSupabaseConfigured) {
+        const { PRODUCTS } = await import('./data/products');
+        if (cancelled) return;
+        const productIds = new Set(PRODUCTS.map((product) => product.id));
         setProducts(PRODUCTS);
         setProductsUsingFallback(true);
         setCartItems((current) => reconcileCartWithProducts(current, PRODUCTS));
-        setWishlistIds((current) => current.filter((id) => PRODUCTS.some((product) => product.id === id)));
+        setWishlistIds((current) => current.filter((id) => productIds.has(id)));
         setProductsLoading(false);
         setRefreshing(false);
         return;
@@ -104,10 +117,11 @@ export default function App() {
 
         if (cancelled) return;
 
+        const fetchedIds = new Set(fetched.map((product) => product.id));
         setProducts(fetched);
         setProductsUsingFallback(false);
         setCartItems((current) => reconcileCartWithProducts(current, fetched));
-        setWishlistIds((current) => current.filter((id) => fetched.some((product) => product.id === id)));
+        setWishlistIds((current) => current.filter((id) => fetchedIds.has(id)));
       } catch (error) {
         console.error('Failed to load products from Supabase:', error);
 
@@ -258,6 +272,34 @@ export default function App() {
   });
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastTimersRef = useRef<Set<number>>(new Set());
+  const toastCounterRef = useRef(0);
+  const cartItemsRef = useRef<CartItem[]>(cartItems);
+  const wishlistIdSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+  const wishlistIdSetRef = useRef<Set<string>>(wishlistIdSet);
+
+  useEffect(() => {
+    cartItemsRef.current = cartItems;
+  }, [cartItems]);
+
+  useEffect(() => {
+    wishlistIdSetRef.current = wishlistIdSet;
+  }, [wishlistIdSet]);
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      for (const timer of timers) {
+        window.clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  const hasOpenedProductModal = useHasOpened(quickViewProduct !== null);
+  const hasOpenedSizeChart = useHasOpened(sizeChartOpen);
+  const hasOpenedQuickBuy = useHasOpened(quickBuyItem !== null);
+  const hasOpenedCartDrawer = useHasOpened(cartDrawerOpen);
 
   // Promo Code State
   const [promoCode, setPromoCode] = useState<string>('');
@@ -265,26 +307,32 @@ export default function App() {
   const [promoNeedsPhone, setPromoNeedsPhone] = useState(false);
   const [privacyPolicy, setPrivacyPolicy] = useState<PrivacyPolicy | null>();
   const [privacyRevision, setPrivacyRevision] = useState(0);
+  const loadedPrivacyRevisionRef = useRef<number>(-1);
+  const needsPrivacyPolicy = activePage === 'checkout' || activePage === 'privacy' || quickBuyItem !== null || privacyRevision > 0;
 
   useEffect(() => {
+    if (!needsPrivacyPolicy || loadedPrivacyRevisionRef.current === privacyRevision) return;
     let cancelled = false;
     setPrivacyPolicy(undefined);
     fetchPrivacyPolicy().then((policy) => {
-      if (!cancelled) setPrivacyPolicy(policy);
+      if (!cancelled) {
+        loadedPrivacyRevisionRef.current = privacyRevision;
+        setPrivacyPolicy(policy);
+      }
     }).catch((error) => {
       console.error('Failed to load privacy policy:', error);
       if (!cancelled) setPrivacyPolicy(undefined);
     });
     return () => { cancelled = true; };
-  }, [privacyRevision]);
+  }, [needsPrivacyPolicy, privacyRevision]);
 
-  const reloadPrivacyPolicy = () => setPrivacyRevision((revision) => revision + 1);
+  const reloadPrivacyPolicy = useCallback(() => setPrivacyRevision((revision) => revision + 1), []);
 
   // Validated against the `promo_codes` table via `validate_promo_code()` —
   // see lib/promoCodes.ts. This is a preview only; create_order_secure()
   // re-validates and applies the discount server-side regardless of what
   // the client believes it is.
-  const handleApplyPromo = async (
+  const handleApplyPromo = useCallback(async (
     code: string
   ): Promise<{ success: boolean; message: string }> => {
     const result = await validatePromoCode(code);
@@ -303,14 +351,14 @@ export default function App() {
     const amount = fixedAmount === null ? `${percentage}%` : `${fixedAmount} сомони`;
     const minimum = minimumSubtotal > 0 ? ` при сумме товаров от ${minimumSubtotal} сомони` : '';
     return { success: true, message: `Промокод принят. Скидка ${amount}${minimum}.` };
-  };
+  }, []);
 
-  const handleClearCart = () => {
+  const handleClearCart = useCallback(() => {
     setCartItems([]);
     setPromoCode('');
     setPromoDiscount(null);
     setPromoNeedsPhone(false);
-  };
+  }, []);
 
   // Persist Cart
   useEffect(() => {
@@ -335,12 +383,13 @@ export default function App() {
 
 
   // Toast Helpers
-  const addToast = (
+  const addToast = useCallback((
     title: string,
     message: string,
     type: 'success' | 'info' = 'success'
   ) => {
-    const id = `toast-${Date.now()}`;
+    toastCounterRef.current += 1;
+    const id = `toast-${Date.now()}-${toastCounterRef.current}`;
 
     setToasts((prev) => [
       ...prev,
@@ -352,21 +401,23 @@ export default function App() {
       },
     ]);
 
-    setTimeout(() => {
+    const timerId = window.setTimeout(() => {
+      toastTimersRef.current.delete(timerId);
       setToasts((prev) =>
         prev.filter((toast) => toast.id !== id)
       );
     }, 3500);
-  };
+    toastTimersRef.current.add(timerId);
+  }, []);
 
-  const removeToast = (id: string) => {
+  const removeToast = useCallback((id: string) => {
     setToasts((prev) =>
       prev.filter((toast) => toast.id !== id)
     );
-  };
+  }, []);
 
   // Cart Actions
-  const handleAddToCart = (
+  const handleAddToCart = useCallback((
     product: Product,
     selectedColor: ProductColor,
     selectedSize: string,
@@ -379,7 +430,7 @@ export default function App() {
     }
     const limit = Math.min(MAX_CART_QUANTITY, stock);
     const itemId = `${product.id}-${selectedColor.name}-${selectedSize}`;
-    if ((cartItems.find(({ id }) => id === itemId)?.quantity ?? 0) >= limit) {
+    if ((cartItemsRef.current.find(({ id }) => id === itemId)?.quantity ?? 0) >= limit) {
       addToast('Достигнут доступный остаток', 'Этот вариант уже добавлен в корзину.', 'info');
       return;
     }
@@ -416,9 +467,21 @@ export default function App() {
       'Товар добавлен в корзину',
       `${product.name} (${selectedColor.name}, ${selectedSize})`
     );
-  };
+  }, [addToast]);
 
-  const handleUpdateCartQuantity = (
+  const handleRemoveCartItem = useCallback((cartItemId: string) => {
+    setCartItems((prev) =>
+      prev.filter((item) => item.id !== cartItemId)
+    );
+
+    addToast(
+      'Удалено',
+      'Товар удален из корзины',
+      'info'
+    );
+  }, [addToast]);
+
+  const handleUpdateCartQuantity = useCallback((
     cartItemId: string,
     newQuantity: number
   ) => {
@@ -437,23 +500,11 @@ export default function App() {
           : item
       )
     );
-  };
-
-  const handleRemoveCartItem = (cartItemId: string) => {
-    setCartItems((prev) =>
-      prev.filter((item) => item.id !== cartItemId)
-    );
-
-    addToast(
-      'Удалено',
-      'Товар удален из корзины',
-      'info'
-    );
-  };
+  }, [handleRemoveCartItem]);
 
   // Wishlist Actions
-  const handleToggleWishlist = (product: Product) => {
-    if (wishlistIds.includes(product.id)) {
+  const handleToggleWishlist = useCallback((product: Product) => {
+    if (wishlistIdSetRef.current.has(product.id)) {
       setWishlistIds((prev) =>
         prev.filter((id) => id !== product.id)
       );
@@ -475,10 +526,10 @@ export default function App() {
         'success'
       );
     }
-  };
+  }, [addToast]);
 
   // Navigation with Browser History support (Back/Forward buttons)
-  const handleNavigate = (
+  const handleNavigate = useCallback((
     page: PageType,
     category?: ProductCategory,
     pushHistory: boolean = true
@@ -513,9 +564,9 @@ export default function App() {
       top: 0,
       behavior: 'smooth',
     });
-  };
+  }, []);
 
-  const handleSearchInCatalog = (query: string) => {
+  const handleSearchInCatalog = useCallback((query: string) => {
     setCatalogSearchQuery(query.trim());
     setActivePage('catalog');
     setSelectedProduct(null);
@@ -529,9 +580,9 @@ export default function App() {
       top: 0,
       behavior: 'smooth',
     });
-  };
+  }, []);
 
-  const handleSelectProduct = (product: Product, pushHistory: boolean = true) => {
+  const handleSelectProduct = useCallback((product: Product, pushHistory: boolean = true) => {
     setSelectedProduct(product);
     setActivePage('product');
 
@@ -550,30 +601,70 @@ export default function App() {
       top: 0,
       behavior: 'smooth',
     });
-  };
+  }, []);
+
+  const handleOpenQuickView = useCallback((product: Product) => setQuickViewProduct(product), []);
+  const handleCloseQuickView = useCallback(() => setQuickViewProduct(null), []);
+  const handleOpenCart = useCallback(() => setCartDrawerOpen(true), []);
+  const handleCloseCart = useCallback(() => setCartDrawerOpen(false), []);
+  const handleOpenSizeChart = useCallback(() => setSizeChartOpen(true), []);
+  const handleCloseSizeChart = useCallback(() => setSizeChartOpen(false), []);
+  const handleNavigateHome = useCallback(() => handleNavigate('home'), [handleNavigate]);
+  const handleNavigateToCatalog = useCallback((category?: ProductCategory) => handleNavigate('catalog', category), [handleNavigate]);
+  const handleOpenQuickBuy = useCallback((
+    product: Product,
+    color: ProductColor,
+    size: string,
+    quantity: number
+  ) => {
+    setQuickBuyItem({ product, color, size, quantity });
+  }, []);
+  const handleCloseQuickBuy = useCallback(() => setQuickBuyItem(null), []);
+  const handleQuickBuyFromModal = useCallback((
+    product: Product,
+    color: ProductColor,
+    size: string,
+    quantity: number
+  ) => {
+    setQuickViewProduct(null);
+    setQuickBuyItem({ product, color, size, quantity });
+  }, []);
+  const handleQuickBuySuccess = useCallback((message: string) => {
+    addToast('Заказ принят!', message, 'success');
+  }, [addToast]);
 
   // Calculations
-  const cartTotal = cartItems.reduce(
-    (sum, item) =>
-      sum + item.product.price * item.quantity,
-    0
+  const cartTotal = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
+    [cartItems]
   );
 
-  const cartCount = cartItems.reduce(
-    (sum, item) => sum + item.quantity,
-    0
+  const cartCount = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cartItems]
   );
 
-  const catalogProducts = products.filter((product) => product.showInCatalog !== false);
-  const relatedProducts = selectedProduct?.collectionId
-    ? products.filter((product) => product.collectionId === selectedProduct.collectionId)
-    : catalogProducts;
-  const wishlistProducts = products.filter(
-    (product) =>
-      wishlistIds.includes(product.id)
+  const catalogProducts = useMemo(
+    () => products.filter((product) => product.showInCatalog !== false),
+    [products]
+  );
+  const homeProducts = useMemo(
+    () => products.filter((product) => product.showOnHome !== false),
+    [products]
+  );
+  const relatedProducts = useMemo(
+    () =>
+      selectedProduct?.collectionId
+        ? products.filter((product) => product.collectionId === selectedProduct.collectionId)
+        : catalogProducts,
+    [selectedProduct?.collectionId, products, catalogProducts]
+  );
+  const wishlistProducts = useMemo(
+    () => products.filter((product) => wishlistIdSet.has(product.id)),
+    [products, wishlistIdSet]
   );
 
-  const handleCatalogCategoryChange = (category: ProductCategory | 'all') => {
+  const handleCatalogCategoryChange = useCallback((category: ProductCategory | 'all') => {
     setActiveCategory(category);
     if (activePage !== 'catalog') return;
     const params = new URLSearchParams(window.location.search);
@@ -585,7 +676,7 @@ export default function App() {
       '',
       query ? `?${query}` : window.location.pathname,
     );
-  };
+  }, [activePage]);
 
   useEffect(() => {
     const titleProduct = activePage === 'product' ? selectedProduct : null;
@@ -608,7 +699,7 @@ export default function App() {
         cartCount={cartCount}
         cartTotal={cartTotal}
         wishlistCount={wishlistProducts.length}
-        onOpenCart={() => setCartDrawerOpen(true)}
+        onOpenCart={handleOpenCart}
         products={catalogProducts}
         onSelectProduct={handleSelectProduct}
         onSearchInCatalog={handleSearchInCatalog}
@@ -637,16 +728,12 @@ export default function App() {
         {activePage === 'home' && (
           <HomePage
             collections={collections}
-            products={products.filter((product) => product.showOnHome !== false)}
+            products={homeProducts}
             allProducts={products}
             looks={shopLooks}
             allowOfflineLooks
-            onNavigateToCatalog={(category) =>
-              handleNavigate('catalog', category)
-            }
-            onOpenQuickView={(product) =>
-              setQuickViewProduct(product)
-            }
+            onNavigateToCatalog={handleNavigateToCatalog}
+            onOpenQuickView={handleOpenQuickView}
             onAddToCart={handleAddToCart}
             onToggleWishlist={handleToggleWishlist}
             wishlistIds={wishlistIds}
@@ -662,9 +749,7 @@ export default function App() {
             onCategoryChange={handleCatalogCategoryChange}
             initialSearchQuery={catalogSearchQuery}
             onSearchQueryChange={setCatalogSearchQuery}
-            onOpenQuickView={(product) =>
-              setQuickViewProduct(product)
-            }
+            onOpenQuickView={handleOpenQuickView}
             onAddToCart={handleAddToCart}
             onToggleWishlist={handleToggleWishlist}
             wishlistIds={wishlistIds}
@@ -680,34 +765,12 @@ export default function App() {
               allProducts={relatedProducts}
               onAddToCart={handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
-              isWishlisted={wishlistIds.includes(
-                selectedProduct.id
-              )}
-              onOpenSizeChart={() =>
-                setSizeChartOpen(true)
-              }
-              onOpenQuickBuy={(
-                product,
-                color,
-                size,
-                quantity
-              ) =>
-                setQuickBuyItem({
-                  product,
-                  color,
-                  size,
-                  quantity,
-                })
-              }
-              onNavigateToCatalog={() =>
-                handleNavigate('catalog')
-              }
-              onSelectProduct={
-                handleSelectProduct
-              }
-              onOpenQuickView={(product) =>
-                setQuickViewProduct(product)
-              }
+              isWishlisted={wishlistIdSet.has(selectedProduct.id)}
+              onOpenSizeChart={handleOpenSizeChart}
+              onOpenQuickBuy={handleOpenQuickBuy}
+              onNavigateToCatalog={handleNavigateToCatalog}
+              onSelectProduct={handleSelectProduct}
+              onOpenQuickView={handleOpenQuickView}
               wishlistIds={wishlistIds}
               deliveryConfig={deliveryConfig}
             />
@@ -717,12 +780,8 @@ export default function App() {
           <CheckoutPage
             cartItems={cartItems}
             onClearCart={handleClearCart}
-            onNavigateHome={() =>
-              handleNavigate('home')
-            }
-            onNavigateToCatalog={() =>
-              handleNavigate('catalog')
-            }
+            onNavigateHome={handleNavigateHome}
+            onNavigateToCatalog={handleNavigateToCatalog}
             promoCode={promoCode}
             promoDiscount={promoDiscount}
             promoNeedsPhone={promoNeedsPhone}
@@ -749,14 +808,10 @@ export default function App() {
         {activePage === 'wishlist' && (
           <WishlistPage
             wishlistProducts={wishlistProducts}
-            onOpenQuickView={(product) =>
-              setQuickViewProduct(product)
-            }
+            onOpenQuickView={handleOpenQuickView}
             onAddToCart={handleAddToCart}
             onToggleWishlist={handleToggleWishlist}
-            onNavigateToCatalog={() =>
-              handleNavigate('catalog')
-            }
+            onNavigateToCatalog={handleNavigateToCatalog}
             onSelectProduct={handleSelectProduct}
           />
         )}
@@ -769,94 +824,67 @@ export default function App() {
       <Footer onNavigate={handleNavigate} />
 
       {/* Quick View Modal */}
-      <ProductModal
-        key={quickViewProduct ? `quick-view-${quickViewProduct.id}` : 'quick-view-none'}
-        product={quickViewProduct}
-        onClose={() =>
-          setQuickViewProduct(null)
-        }
-        onAddToCart={handleAddToCart}
-        onToggleWishlist={
-          handleToggleWishlist
-        }
-        isWishlisted={
-          quickViewProduct
-            ? wishlistIds.includes(
-                quickViewProduct.id
-              )
-            : false
-        }
-        onOpenSizeChart={() =>
-          setSizeChartOpen(true)
-        }
-        onOpenQuickBuy={(
-          product,
-          color,
-          size,
-          quantity
-        ) => {
-          setQuickViewProduct(null);
-          setQuickBuyItem({
-            product,
-            color,
-            size,
-            quantity,
-          });
-        }}
-      />
+      {hasOpenedProductModal && (
+        <Suspense fallback={null}>
+          <ProductModal
+            key={quickViewProduct ? `quick-view-${quickViewProduct.id}` : 'quick-view-none'}
+            product={quickViewProduct}
+            onClose={handleCloseQuickView}
+            onAddToCart={handleAddToCart}
+            onToggleWishlist={handleToggleWishlist}
+            isWishlisted={quickViewProduct ? wishlistIdSet.has(quickViewProduct.id) : false}
+            onOpenSizeChart={handleOpenSizeChart}
+            onOpenQuickBuy={handleQuickBuyFromModal}
+          />
+        </Suspense>
+      )}
 
       {/* Size Chart Modal */}
-      <SizeChartModal
-        isOpen={sizeChartOpen}
-        onClose={() =>
-          setSizeChartOpen(false)
-        }
-      />
+      {hasOpenedSizeChart && (
+        <Suspense fallback={null}>
+          <SizeChartModal
+            isOpen={sizeChartOpen}
+            onClose={handleCloseSizeChart}
+          />
+        </Suspense>
+      )}
 
       {/* Quick Buy Modal */}
-      <QuickBuyModal
-        key={
-          quickBuyItem
-            ? `quick-buy-${quickBuyItem.product.id}-${quickBuyItem.color.name}-${quickBuyItem.size}`
-            : 'quick-buy-none'
-        }
-        item={quickBuyItem}
-        privacyPolicy={privacyPolicy}
-        onPrivacyPolicyChanged={reloadPrivacyPolicy}
-        deliveryConfig={deliveryConfig}
-        onClose={() =>
-          setQuickBuyItem(null)
-        }
-        onSuccess={(message) =>
-          addToast(
-            'Заказ принят!',
-            message,
-            'success'
-          )
-        }
-      />
+      {hasOpenedQuickBuy && (
+        <Suspense fallback={null}>
+          <QuickBuyModal
+            key={
+              quickBuyItem
+                ? `quick-buy-${quickBuyItem.product.id}-${quickBuyItem.color.name}-${quickBuyItem.size}`
+                : 'quick-buy-none'
+            }
+            item={quickBuyItem}
+            privacyPolicy={privacyPolicy}
+            onPrivacyPolicyChanged={reloadPrivacyPolicy}
+            deliveryConfig={deliveryConfig}
+            onClose={handleCloseQuickBuy}
+            onSuccess={handleQuickBuySuccess}
+          />
+        </Suspense>
+      )}
 
       {/* Cart Drawer */}
-      <CartDrawer
-        isOpen={cartDrawerOpen}
-        onClose={() =>
-          setCartDrawerOpen(false)
-        }
-        cartItems={cartItems}
-        deliveryConfig={deliveryConfig}
-        onUpdateQuantity={
-          handleUpdateCartQuantity
-        }
-        onRemoveItem={handleRemoveCartItem}
-        onProceedToCheckout={() =>
-          handleNavigate('checkout')
-        }
-        onNavigateToCatalog={() =>
-          handleNavigate('catalog')
-        }
-        promoDiscount={promoDiscount}
-        onApplyPromo={handleApplyPromo}
-      />
+      {hasOpenedCartDrawer && (
+        <Suspense fallback={null}>
+          <CartDrawer
+            isOpen={cartDrawerOpen}
+            onClose={handleCloseCart}
+            cartItems={cartItems}
+            deliveryConfig={deliveryConfig}
+            onUpdateQuantity={handleUpdateCartQuantity}
+            onRemoveItem={handleRemoveCartItem}
+            onProceedToCheckout={() => handleNavigate('checkout')}
+            onNavigateToCatalog={handleNavigateToCatalog}
+            promoDiscount={promoDiscount}
+            onApplyPromo={handleApplyPromo}
+          />
+        </Suspense>
+      )}
 
       {/* WhatsApp Floating Contact Button */}
       <WhatsAppFloat />

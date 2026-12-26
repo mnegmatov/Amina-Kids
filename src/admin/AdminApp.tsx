@@ -1,20 +1,21 @@
 import { StaffContext, useStaff } from './staff/staffContext';
-import { AdminStaffPage } from './staff/AdminStaffPage';
-import { StaffPasswordPage } from './staff/StaffPasswordPage';
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useAdminAuth } from './useAdminAuth';
 import { navigate } from './navigation';
-import { AdminTotp } from './AdminTotp';
 import { AdminLoginPage } from './AdminLoginPage';
 import { AdminAccessDenied } from './AdminAccessDenied';
-import { AdminDashboard } from './AdminDashboard';
 import { AdminLoadingScreen } from './AdminLoadingScreen';
-import { AdminProductsPage } from './products/AdminProductsPage';
-import { AdminOrdersPage } from './orders/AdminOrdersPage';
-import { AdminPromoCodesPage } from './promo/AdminPromoCodesPage';
-import { AdminReviewsPage } from './reviews/AdminReviewsPage';
-import { AdminLooksPage } from './looks/AdminLooksPage';
-import { AdminDeliveryPage } from './delivery/AdminDeliveryPage';
+
+const AdminStaffPage = lazy(() => import('./staff/AdminStaffPage').then((m) => ({ default: m.AdminStaffPage })));
+const StaffPasswordPage = lazy(() => import('./staff/StaffPasswordPage').then((m) => ({ default: m.StaffPasswordPage })));
+const AdminTotp = lazy(() => import('./AdminTotp').then((m) => ({ default: m.AdminTotp })));
+const AdminDashboard = lazy(() => import('./AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const AdminProductsPage = lazy(() => import('./products/AdminProductsPage').then((m) => ({ default: m.AdminProductsPage })));
+const AdminOrdersPage = lazy(() => import('./orders/AdminOrdersPage').then((m) => ({ default: m.AdminOrdersPage })));
+const AdminPromoCodesPage = lazy(() => import('./promo/AdminPromoCodesPage').then((m) => ({ default: m.AdminPromoCodesPage })));
+const AdminReviewsPage = lazy(() => import('./reviews/AdminReviewsPage').then((m) => ({ default: m.AdminReviewsPage })));
+const AdminLooksPage = lazy(() => import('./looks/AdminLooksPage').then((m) => ({ default: m.AdminLooksPage })));
+const AdminDeliveryPage = lazy(() => import('./delivery/AdminDeliveryPage').then((m) => ({ default: m.AdminDeliveryPage })));
 
 const LOGIN_PATH = '/admin/login';
 const DASHBOARD_PATH = '/admin';
@@ -39,7 +40,11 @@ function usePathname(): string {
 
 export default function AdminApp() {
   const pathname = usePathname();
-  return /^\/admin\/password\/?$/.test(pathname) ? <StaffPasswordPage /> : <AdminRoutes pathname={pathname} />;
+  return (
+    <Suspense fallback={<AdminLoadingScreen />}>
+      {/^\/admin\/password\/?$/.test(pathname) ? <StaffPasswordPage /> : <AdminRoutes pathname={pathname} />}
+    </Suspense>
+  );
 }
 
 function AdminRoutes({ pathname }: { pathname: string }) {

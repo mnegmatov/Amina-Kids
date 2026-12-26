@@ -1,16 +1,16 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
 import { imageAttributes } from '../lib/images';
 import { DEFAULT_DELIVERY_CONFIG, minDeliveryFee, type DeliveryConfig } from '../lib/deliveryMath';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { ProductRating } from '../components/ProductRating';
-import { CATEGORIES_INFO } from '../data/products';
+import { CATEGORIES_INFO } from '../data/categories';
 import { isCatalogIllustration } from '../data/catalogImages';
 import { Star, Heart, ShoppingBag, MapPin, Truck, Check, ChevronRight, ChevronLeft, Zap, ArrowLeft } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { fetchApprovedReviews } from '../lib/reviews';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 
 interface ProductDetailPageProps {
   product: Product;
@@ -83,14 +83,30 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const touchEndX = useRef<number | null>(null);
   const touchEndY = useRef<number | null>(null);
 
-  const choices = product && selectedColor ? variantChoices(product, selectedColor) : [];
+  const choices = useMemo(
+    () => (product && selectedColor ? variantChoices(product, selectedColor) : []),
+    [product, selectedColor],
+  );
   const availableStock = choices.find(({ size }) => size === selectedSize)?.stock ?? 0;
   const hasColorStock = choices.some(({ stock }) => stock > 0);
   const isOutOfStock = !product.inStock || !hasColorStock;
   const needsSize = product.inStock && hasColorStock && !selectedSize;
   const canPurchase = Boolean(selectedSize) && product.inStock && availableStock > 0 && quantity <= availableStock;
-  const gallery = product && selectedColor ? imagesForColor(product, selectedColor) : [];
+  const gallery = useMemo(
+    () => (product && selectedColor ? imagesForColor(product, selectedColor) : []),
+    [product, selectedColor],
+  );
   const activeImage = gallery[activeImageIndex] ?? gallery[0];
+  const wishlistIdSet = useMemo(() => new Set(wishlistIds), [wishlistIds]);
+  const addedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+    };
+  }, []);
 
   const chooseColor = (color: ProductColor) => {
     if (!product || color.name === selectedColor?.name) return;
@@ -169,10 +185,19 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     if (!availableStock || quantity > availableStock) return;
     onAddToCart(product, selectedColor, selectedSize, quantity);
     setAdded(true);
-    setTimeout(() => setAdded(false), 2000);
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    addedTimerRef.current = window.setTimeout(() => {
+      addedTimerRef.current = null;
+      setAdded(false);
+    }, 2000);
   };
 
-  const similarProducts = allProducts.filter((p) => p.category === product.category && p.id !== product.id).slice(0, 4);
+  const similarProducts = useMemo(
+    () => allProducts.filter((p) => p.category === product.category && p.id !== product.id).slice(0, 4),
+    [allProducts, product.category, product.id],
+  );
 
 
   return (
@@ -442,8 +467,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 -
               </button>
               <div className="px-3 min-w-[28px] text-center overflow-hidden">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span
+                <AnimatePresence mode="wait" initial={false}>
+                  <m.span
                     key={quantity}
                     initial={{ y: 6, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
@@ -452,7 +477,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     className="inline-block text-sm font-extrabold text-[#4A3A0B] tabular-nums"
                   >
                     {quantity}
-                  </motion.span>
+                  </m.span>
                 </AnimatePresence>
               </div>
               <button
@@ -686,7 +711,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 onOpenQuickView={onOpenQuickView}
                 onAddToCart={(prod, col, sz) => onAddToCart(prod, col, sz, 1)}
                 onToggleWishlist={onToggleWishlist}
-                isWishlisted={wishlistIds.includes(p.id)}
+                isWishlisted={wishlistIdSet.has(p.id)}
                 onSelectProduct={onSelectProduct}
               />
             ))}
@@ -697,7 +722,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       {/* Mobile Sticky Buy Bar (Visible on mobile when main CTA scrolled past) */}
       <AnimatePresence>
         {showStickyBar && (
-          <motion.div
+          <m.div
             initial={{ transform: 'translateY(100%)', opacity: 0 }}
             animate={{ transform: 'translateY(0%)', opacity: 1 }}
             exit={{ transform: 'translateY(100%)', opacity: 0 }}
@@ -762,7 +787,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 )}
               </div>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
     </div>

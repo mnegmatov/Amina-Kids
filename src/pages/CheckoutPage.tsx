@@ -1,6 +1,6 @@
 import { imagesForColor } from '../lib/catalogOptions';
 import { imageAttributes } from '../lib/images';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CartItem, OrderDetails } from '../types';
 import { CheckCircle2, ArrowRight, ArrowLeft, AlertCircle, Loader2, Truck, CreditCard, ShieldCheck, Check, ChevronDown } from 'lucide-react';
 import { formatPrice, normalizePhoneNumber, formatOrderAmount } from '../utils/format';
@@ -90,7 +90,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const waitingForPromo = shouldVerifyPersonalPromo && !personalResult;
 
   const showroomCity = deliveryConfig.settings.showroomCity || 'Худжанд';
-  const activeZones = deliveryConfig.zones.filter((zone) => zone.isActive);
+  const activeZones = useMemo(
+    () => deliveryConfig.zones.filter((zone) => zone.isActive),
+    [deliveryConfig.zones],
+  );
 
   useEffect(() => {
     if (!deliveryConfig.settings.showroomEnabled && formData.deliveryMethod === 'showroom') {
@@ -103,29 +106,45 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     cartItems.map((item) => [item.id, item.selectedColor.hex, item.quantity]),
   ]);
   const quote = revisedQuote?.key === quoteKey ? revisedQuote.totals : undefined;
-  const previewSubtotal = Math.round(cartItems.reduce(
-    (sum, item) => sum + item.product.price * item.quantity, 0,
-  ) * 100) / 100;
-  const previewDiscount = getPromoDiscount(previewSubtotal, promoNeedsPhone ? personalDiscount : promoDiscount);
+  const previewSubtotal = useMemo(
+    () => Math.round(cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0) * 100) / 100,
+    [cartItems],
+  );
+  const activePromoDiscount = promoNeedsPhone ? personalDiscount : promoDiscount;
+  const previewDiscount = useMemo(
+    () => getPromoDiscount(previewSubtotal, activePromoDiscount),
+    [previewSubtotal, activePromoDiscount],
+  );
   const previewNet = Math.round((previewSubtotal - previewDiscount) * 100) / 100;
-  const deliveryQuote = calculateDeliveryQuote({
-    deliveryMethod: formData.deliveryMethod,
-    city: formData.city,
-    netSubtotal: previewNet,
-    config: deliveryConfig,
-  });
-  const pickupQuote = calculateDeliveryQuote({
-    deliveryMethod: 'pickup',
-    city: formData.city,
-    netSubtotal: previewNet,
-    config: deliveryConfig,
-  });
-  const courierQuote = calculateDeliveryQuote({
-    deliveryMethod: 'courier',
-    city: formData.city,
-    netSubtotal: previewNet,
-    config: deliveryConfig,
-  });
+  const deliveryQuote = useMemo(
+    () => calculateDeliveryQuote({
+      deliveryMethod: formData.deliveryMethod,
+      city: formData.city,
+      netSubtotal: previewNet,
+      config: deliveryConfig,
+    }),
+    [formData.deliveryMethod, formData.city, previewNet, deliveryConfig],
+  );
+  const pickupQuote = useMemo(
+    () => calculateDeliveryQuote({
+      deliveryMethod: 'pickup',
+      city: formData.city,
+      netSubtotal: previewNet,
+      config: deliveryConfig,
+    }),
+    [formData.city, previewNet, deliveryConfig],
+  );
+  const courierQuote = useMemo(
+    () => calculateDeliveryQuote({
+      deliveryMethod: 'courier',
+      city: formData.city,
+      netSubtotal: previewNet,
+      config: deliveryConfig,
+    }),
+    [formData.city, previewNet, deliveryConfig],
+  );
+  const minPickupFee = useMemo(() => minDeliveryFee(deliveryConfig, 'pickup'), [deliveryConfig]);
+  const minCourierFee = useMemo(() => minDeliveryFee(deliveryConfig, 'courier'), [deliveryConfig]);
   const hasCity = formData.city.trim().length > 0;
   const formatMethodHint = (method: 'pickup' | 'courier', methodQuote: typeof pickupQuote) => {
     if (methodQuote.isFree) {
@@ -133,7 +152,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
     const feeLabel = hasCity
       ? `${formatPrice(methodQuote.fee)} сомони`
-      : `от ${formatPrice(minDeliveryFee(deliveryConfig, method))} сомони`;
+      : `от ${formatPrice(method === 'pickup' ? minPickupFee : minCourierFee)} сомони`;
     const freeNote = methodQuote.freeThreshold !== null
       ? ` (Бесплатно от ${formatPrice(methodQuote.freeThreshold)} сомони)`
       : '';

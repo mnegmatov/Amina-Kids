@@ -80,10 +80,13 @@ function isMissingLooksTableError(error: { code?: string; message?: string } | n
   return error?.code === '42P01' || error?.code === 'PGRST205';
 }
 
+const SHOP_LOOK_COLUMNS = 'id, title, subtitle, image_url, image_width, image_height, is_published, is_active, sort_order';
+const SHOP_LOOK_PIN_COLUMNS = 'id, look_id, product_id, color_name, label, x_percent, y_percent, sort_order';
+
 async function fetchLooksInternal(publishedOnly: boolean): Promise<ShopLook[]> {
   let looksQuery = supabase
     .from('shop_looks')
-    .select('*')
+    .select(SHOP_LOOK_COLUMNS)
     .order('is_active', { ascending: false })
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: false });
@@ -92,25 +95,27 @@ async function fetchLooksInternal(publishedOnly: boolean): Promise<ShopLook[]> {
     looksQuery = looksQuery.eq('is_published', true);
   }
 
-  const { data: looksData, error: looksError } = await looksQuery;
-  if (isMissingLooksTableError(looksError)) return [];
-  if (looksError) throw looksError;
+  const [looksResult, pinsResult] = await Promise.all([
+    looksQuery,
+    supabase
+      .from('shop_look_pins')
+      .select(SHOP_LOOK_PIN_COLUMNS)
+      .order('sort_order', { ascending: true }),
+  ]);
 
-  const rawLooks = (looksData ?? []) as Record<string, unknown>[];
+  if (isMissingLooksTableError(looksResult.error)) return [];
+  if (looksResult.error) throw looksResult.error;
+
+  const rawLooks = (looksResult.data ?? []) as unknown as Record<string, unknown>[];
   if (rawLooks.length === 0) return [];
 
-  const lookIds = rawLooks.map((l) => String(l.id));
-  const { data: pinsData, error: pinsError } = await supabase
-    .from('shop_look_pins')
-    .select('*')
-    .in('look_id', lookIds)
-    .order('sort_order', { ascending: true });
+  if (pinsResult.error && !isMissingLooksTableError(pinsResult.error)) throw pinsResult.error;
 
-  if (pinsError && !isMissingLooksTableError(pinsError)) throw pinsError;
-
+  const lookIdSet = new Set(rawLooks.map((l) => String(l.id)));
   const pinsByLook = new Map<string, ShopLookPin[]>();
-  for (const rawPin of (pinsData ?? []) as Record<string, unknown>[]) {
+  for (const rawPin of (pinsResult.data ?? []) as unknown as Record<string, unknown>[]) {
     const pin = normalizePin(rawPin);
+    if (!lookIdSet.has(pin.look_id)) continue;
     const list = pinsByLook.get(pin.look_id) ?? [];
     list.push(pin);
     pinsByLook.set(pin.look_id, list);

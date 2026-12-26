@@ -29,10 +29,13 @@ const PREVIOUS_AGE_OPTIONS = [
 ] as const;
 export const EDITOR_AGE_OPTIONS = [...AGE_OPTIONS, ...PREVIOUS_AGE_OPTIONS];
 export type AgeBand = typeof EDITOR_AGE_OPTIONS[number]['id'];
+const EDITOR_AGE_BY_ID = new Map<AgeBand, typeof EDITOR_AGE_OPTIONS[number]>(
+  EDITOR_AGE_OPTIONS.map((option) => [option.id, option]),
+);
 
 export function ageBandsOverlap(left: AgeBand, right: AgeBand) {
-  const a = EDITOR_AGE_OPTIONS.find(({ id }) => id === left);
-  const b = EDITOR_AGE_OPTIONS.find(({ id }) => id === right);
+  const a = EDITOR_AGE_BY_ID.get(left);
+  const b = EDITOR_AGE_BY_ID.get(right);
   return Boolean(a && b && a.from < b.to && b.from < a.to);
 }
 
@@ -99,7 +102,10 @@ export function variantChoices(product: Product, color: ProductColor) {
     stock: product.variants
       ? product.variants.find((variant) => variant.color === color.name && variant.size === size)?.stock ?? 0
       : product.inStock ? 100 : 0,
-    age: EDITOR_AGE_OPTIONS.find(({ id }) => id === product.catalogDetails?.sizeAges?.find((row) => row.size === size)?.age)?.label,
+    age: (() => {
+      const id = product.catalogDetails?.sizeAges?.find((row) => row.size === size)?.age;
+      return id ? EDITOR_AGE_BY_ID.get(id)?.label : undefined;
+    })(),
   }));
 }
 
@@ -135,6 +141,13 @@ function normalizeSearchText(value: string): string {
   return value.trim().toLowerCase().replaceAll('ё', 'е');
 }
 
+const NORMALIZED_CATEGORY_SEARCH_TERMS: Record<ProductCategory, string[]> = Object.fromEntries(
+  Object.entries(CATEGORY_SEARCH_TERMS).map(([category, terms]) => [
+    category,
+    terms.map(normalizeSearchText),
+  ]),
+) as Record<ProductCategory, string[]>;
+
 export function matchesProductSearch(product: Product, rawQuery: string): boolean {
   const query = normalizeSearchText(rawQuery);
   if (!query) return true;
@@ -143,13 +156,8 @@ export function matchesProductSearch(product: Product, rawQuery: string): boolea
   if (normalizeSearchText(product.subcategory).includes(query)) return true;
   if (normalizeSearchText(product.category).includes(query)) return true;
 
-  const categoryTerms = CATEGORY_SEARCH_TERMS[product.category] ?? [];
-  if (
-    categoryTerms.some((rawTerm) => {
-      const term = normalizeSearchText(rawTerm);
-      return term.includes(query) || query.includes(term);
-    })
-  ) {
+  const categoryTerms = NORMALIZED_CATEGORY_SEARCH_TERMS[product.category] ?? [];
+  if (categoryTerms.some((term) => term.includes(query) || query.includes(term))) {
     return true;
   }
 

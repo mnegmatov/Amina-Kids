@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { Check, ChevronLeft, ChevronRight, ImageOff, X } from 'lucide-react';
 import { Product, ProductColor } from '../types';
 import { formatPrice } from '../utils/format';
@@ -403,7 +403,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
         >
           <AnimatePresence mode="wait" initial={false}>
             {isAdded ? (
-              <motion.span
+              <m.span
                 key="added"
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -413,9 +413,9 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Добавлено</span>
-              </motion.span>
+              </m.span>
             ) : (
-              <motion.span
+              <m.span
                 key="add"
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -423,7 +423,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
                 transition={{ duration: 0.14 }}
               >
                 {isOutOfStock ? 'Нет в наличии' : 'В корзину'}
-              </motion.span>
+              </m.span>
             )}
           </AnimatePresence>
         </button>
@@ -549,7 +549,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
         {showDesktopPopover && (
           <AnimatePresence>
             {popoverOpen && activePin && activePin.visible && (
-              <motion.div
+              <m.div
                 key={activePin.id}
                 initial={{ opacity: 0, scale: 0.94, y: 4 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -574,7 +574,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
                   }`}
                 />
                 {renderPopoverCard(activePin, true)}
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         )}
