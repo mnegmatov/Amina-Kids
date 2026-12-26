@@ -1,4 +1,4 @@
-import type { Product, ProductColor } from '../types';
+import type { Product, ProductCategory, ProductColor } from '../types';
 
 export const AGE_OPTIONS = [
   { id: '0-3m', label: '0–3 месяца', from: 0, to: 3 },
@@ -89,4 +89,36 @@ export function matchesCatalogVariant(product: Product, sizes: string[], colors:
     return variantChoices(product, color).some(({ size, stock }) =>
       stock > 0 && (!sizes.length || sizes.includes(size)) && matchesAge(size));
   });
+}
+
+const CATEGORY_SEARCH_TERMS: Record<ProductCategory, string[]> = {
+  girls: ['девочкам', 'девочек', 'девочка', 'для девочек'],
+  boys: ['мальчикам', 'мальчиков', 'мальчик', 'для мальчиков'],
+  babies: ['малышам', 'малышей', 'малыш', 'для малышей', 'новорожденным', 'новорождённым'],
+  accessories: ['аксессуары', 'аксессуар', 'шапки', 'панамки', 'пледы'],
+};
+
+function normalizeSearchText(value: string): string {
+  return value.trim().toLowerCase().replaceAll('ё', 'е');
+}
+
+export function matchesProductSearch(product: Product, rawQuery: string): boolean {
+  const query = normalizeSearchText(rawQuery);
+  if (!query) return true;
+
+  if (normalizeSearchText(product.name).includes(query)) return true;
+  if (normalizeSearchText(product.subcategory).includes(query)) return true;
+  if (normalizeSearchText(product.category).includes(query)) return true;
+
+  const categoryTerms = CATEGORY_SEARCH_TERMS[product.category] ?? [];
+  if (
+    categoryTerms.some((rawTerm) => {
+      const term = normalizeSearchText(rawTerm);
+      return term.includes(query) || query.includes(term);
+    })
+  ) {
+    return true;
+  }
+
+  return product.colors.some((color) => normalizeSearchText(color.name).includes(query));
 }

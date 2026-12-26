@@ -446,7 +446,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
   return (
     <section
       id="shop-the-look"
-      className={previewMode ? 'w-full' : 'max-w-[960px] mx-auto px-4 sm:px-6 pt-7 sm:pt-10 scroll-mt-20'}
+      className={previewMode ? 'w-full' : 'max-w-6xl mx-auto px-4 sm:px-6 pt-7 sm:pt-10 scroll-mt-20'}
     >
       {/* Centered Editorial Heading */}
       <div className="text-center max-w-lg mx-auto">
@@ -490,7 +490,7 @@ export const ShopTheLook: React.FC<ShopTheLookProps> = ({
           <img
             src={currentLook.image_url}
             {...imageAttributes(currentLook.image_url)}
-            sizes="(max-width: 640px) 92vw, 960px"
+            sizes="(max-width: 640px) 92vw, 1152px"
             alt={currentLook.title || 'Готовый образ AMINA KIDS'}
             onLoad={(e) => {
               const img = e.currentTarget;

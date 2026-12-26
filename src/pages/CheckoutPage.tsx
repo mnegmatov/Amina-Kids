@@ -2,7 +2,7 @@ import { imagesForColor } from '../lib/catalogOptions';
 import { imageAttributes } from '../lib/images';
 import React, { useEffect, useState } from 'react';
 import { CartItem, OrderDetails } from '../types';
-import { CheckCircle2, ArrowRight, ArrowLeft, AlertCircle, Loader2, Truck, CreditCard, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ArrowRight, ArrowLeft, AlertCircle, Loader2, Truck, CreditCard, ShieldCheck, Check, ChevronDown } from 'lucide-react';
 import { formatPrice, normalizePhoneNumber, formatOrderAmount } from '../utils/format';
 import { createOrder, OrderPrivacyChangedError, OrderTotalChangedError, type OrderTotals } from '../lib/orders';
 import { getPromoDiscount, validatePromoCode, type PromoDiscount, type PromoValidationResult } from '../lib/promoCodes';
@@ -10,8 +10,13 @@ import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from '../components/PrivacyConsent';
 import { TurnstileCheck } from '../components/TurnstileCheck';
 import { shopAddress } from '../data/storeContacts';
-
-const SHOWROOM_CITY = 'Худжанд';
+import {
+  DEFAULT_DELIVERY_CONFIG,
+  calculateDeliveryQuote,
+  minDeliveryFee,
+  primaryCityLabel,
+  type DeliveryConfig,
+} from '../lib/deliveryMath';
 
 interface CheckoutPageProps {
   cartItems: CartItem[];
@@ -23,6 +28,7 @@ interface CheckoutPageProps {
   promoNeedsPhone: boolean;
   privacyPolicy: PrivacyPolicy | null | undefined;
   onPrivacyPolicyChanged: () => void;
+  deliveryConfig?: DeliveryConfig;
 }
 
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
@@ -35,6 +41,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   promoNeedsPhone,
   privacyPolicy,
   onPrivacyPolicyChanged,
+  deliveryConfig = DEFAULT_DELIVERY_CONFIG,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [step1Error, setStep1Error] = useState('');
@@ -82,8 +89,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const personalDiscount = personalResult?.status === 'valid' ? personalResult.discount : null;
   const waitingForPromo = shouldVerifyPersonalPromo && !personalResult;
 
+  const showroomCity = deliveryConfig.settings.showroomCity || 'Худжанд';
+  const activeZones = deliveryConfig.zones.filter((zone) => zone.isActive);
+
+  useEffect(() => {
+    if (!deliveryConfig.settings.showroomEnabled && formData.deliveryMethod === 'showroom') {
+      setFormData((current) => ({ ...current, deliveryMethod: 'courier' }));
+    }
+  }, [deliveryConfig.settings.showroomEnabled, formData.deliveryMethod]);
+
   const quoteKey = JSON.stringify([
-    formData.deliveryMethod, promoCode, promoNeedsPhone ? checkoutPhone : null,
+    formData.deliveryMethod, formData.city.trim(), promoCode, promoNeedsPhone ? checkoutPhone : null,
     cartItems.map((item) => [item.id, item.selectedColor.hex, item.quantity]),
   ]);
   const quote = revisedQuote?.key === quoteKey ? revisedQuote.totals : undefined;
@@ -92,11 +108,41 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   ) * 100) / 100;
   const previewDiscount = getPromoDiscount(previewSubtotal, promoNeedsPhone ? personalDiscount : promoDiscount);
   const previewNet = Math.round((previewSubtotal - previewDiscount) * 100) / 100;
-  const previewDelivery = formData.deliveryMethod === 'showroom' || previewNet >= 5000 ? 0 : 390;
+  const deliveryQuote = calculateDeliveryQuote({
+    deliveryMethod: formData.deliveryMethod,
+    city: formData.city,
+    netSubtotal: previewNet,
+    config: deliveryConfig,
+  });
+  const pickupQuote = calculateDeliveryQuote({
+    deliveryMethod: 'pickup',
+    city: formData.city,
+    netSubtotal: previewNet,
+    config: deliveryConfig,
+  });
+  const courierQuote = calculateDeliveryQuote({
+    deliveryMethod: 'courier',
+    city: formData.city,
+    netSubtotal: previewNet,
+    config: deliveryConfig,
+  });
+  const hasCity = formData.city.trim().length > 0;
+  const formatMethodHint = (method: 'pickup' | 'courier', methodQuote: typeof pickupQuote) => {
+    if (methodQuote.isFree) {
+      return `Бесплатно${methodQuote.estimatedDays ? ` · ${methodQuote.estimatedDays}` : ''}`;
+    }
+    const feeLabel = hasCity
+      ? `${formatPrice(methodQuote.fee)} сомони`
+      : `от ${formatPrice(minDeliveryFee(deliveryConfig, method))} сомони`;
+    const freeNote = methodQuote.freeThreshold !== null
+      ? ` (Бесплатно от ${formatPrice(methodQuote.freeThreshold)} сомони)`
+      : '';
+    return `${feeLabel}${hasCity && methodQuote.estimatedDays ? ` · ${methodQuote.estimatedDays}` : ''}${freeNote}`;
+  };
   const subtotal = quote?.subtotal ?? previewSubtotal;
   const discountAmount = quote?.discountAmount ?? previewDiscount;
-  const deliveryFee = quote?.deliveryAmount ?? previewDelivery;
-  const grandTotal = quote?.totalAmount ?? Math.round((previewNet + previewDelivery) * 100) / 100;
+  const deliveryFee = quote?.deliveryAmount ?? deliveryQuote.fee;
+  const grandTotal = quote?.totalAmount ?? Math.round((previewNet + deliveryQuote.fee) * 100) / 100;
 
   const validateContacts = (): string => {
     const emailValid = /\S+@\S+\.\S+/.test(formData.email.trim());
@@ -152,7 +198,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const result = await createOrder(cartItems, {
         ...formData,
         phone: checkoutPhone,
-        city: formData.deliveryMethod === 'showroom' ? SHOWROOM_CITY : formData.city.trim(),
+        city: formData.deliveryMethod === 'showroom' ? showroomCity : formData.city.trim(),
         address: formData.deliveryMethod === 'showroom' ? '' : formData.address.trim(),
         promoCode: promoCode || undefined,
       }, grandTotal, privacyPolicy ? acceptedPolicyVersion : null, turnstileToken);
@@ -188,18 +234,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   if (orderComplete) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-12 sm:py-16 text-center space-y-6 animate-fade-in pb-safe">
-        <div className="w-20 h-20 rounded-full bg-[#F8EBE8] text-[#E2A69B] flex items-center justify-center mx-auto shadow-md">
+        <div className="w-20 h-20 rounded-full bg-[#F8EBE8] text-[var(--rose-accent)] flex items-center justify-center mx-auto shadow-md">
           <CheckCircle2 className="w-12 h-12" />
         </div>
         <div className="space-y-2">
           <span
-            className="text-xs font-bold text-[#E2A69B] uppercase tracking-wider"
+            className="text-xs font-bold text-[var(--rose-accent)] uppercase tracking-wider"
             title={orderId}
           >
             Заказ № {orderId.slice(0, 8)}
           </span>
           <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Спасибо за ваш заказ!</h1>
-          <p className="text-xs sm:text-sm text-[#7A695D] max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
             Наш менеджер свяжется с вами по номеру {formData.phone} для согласования деталей получения и оплаты.
           </p>
         </div>
@@ -207,33 +253,33 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         {/* Order Receipt Box */}
         <div className="p-5 sm:p-6 bg-white rounded-3xl border border-[#E8E0D5] text-left text-xs space-y-3 shadow-sm">
           <h3 className="font-bold text-[#33261D] border-b border-[#E8E0D5] pb-2.5">Детали заказа</h3>
-          <div className="flex justify-between text-[#7A695D]">
+          <div className="flex justify-between gap-3 text-[var(--text-muted)]">
             <span>Получатель:</span>
-            <span className="font-semibold text-[#33261D]">{formData.fullName}</span>
+            <span className="font-semibold text-[#33261D] text-right">{formData.fullName}</span>
           </div>
-          <div className="flex justify-between text-[#7A695D]">
+          <div className="flex justify-between gap-3 text-[var(--text-muted)]">
             <span>{formData.deliveryMethod === 'showroom' ? 'Самовывоз:' : 'Место доставки:'}</span>
-            <span className="font-semibold text-[#33261D]">
+            <span className="font-semibold text-[#33261D] text-right">
               {formData.deliveryMethod === 'showroom'
                 ? shopAddress
                 : [formData.city.trim(), formData.address.trim() || 'Пункт выдачи'].join(', ')}
             </span>
           </div>
-          <div className="flex justify-between text-[#7A695D]">
+          <div className="flex justify-between gap-3 text-[var(--text-muted)]">
             <span>Способ оплаты:</span>
-            <span className="font-semibold text-[#33261D]">
+            <span className="font-semibold text-[#33261D] text-right">
               {formData.paymentMethod === 'card' ? 'Банковская карта / перевод при получении' : 'Наличными при получении'}
             </span>
           </div>
-          <div className="flex justify-between text-sm font-bold text-[#4A3A0B] pt-2.5 border-t border-[#E8E0D5]">
+          <div className="flex justify-between gap-3 text-sm font-bold text-[#4A3A0B] pt-2.5 border-t border-[#E8E0D5]">
             <span>К оплате при получении:</span>
-            <span>{formatOrderAmount(confirmedTotal)} сомони</span>
+            <span className="tabular-nums shrink-0">{formatOrderAmount(confirmedTotal)} сомони</span>
           </div>
         </div>
 
         <button
           onClick={onNavigateHome}
-          className="min-h-[48px] px-8 py-3.5 bg-[#E2A69B] hover:bg-[#C88B80] active:scale-[0.99] text-white text-xs font-bold uppercase tracking-wider rounded-2xl shadow-md transition-all cursor-pointer"
+          className="min-h-[48px] px-8 py-3.5 bg-[var(--rose-accent)] hover:bg-[var(--rose-accent-hover)] active:scale-[0.99] text-white text-xs font-bold uppercase tracking-wider rounded-2xl shadow-md transition-all cursor-pointer"
         >
           Вернуться на главную
         </button>
@@ -257,56 +303,126 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 pb-safe">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 pb-safe">
       <div>
         <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Оформление заказа</h1>
-        <p className="text-xs text-[#7A695D] mt-1">Заполните контактные данные для доставки заказа</p>
+        <p className="text-xs text-[var(--text-muted)] mt-1">Заполните контактные данные для доставки заказа</p>
       </div>
 
       {/* Stepper Header */}
-      <div className="flex items-center justify-between max-w-xl mx-auto bg-white p-2.5 sm:p-3.5 rounded-2xl border border-[#E8E0D5] shadow-xs">
+      <div className="flex items-center justify-between gap-2 max-w-xl mx-auto bg-white p-2.5 sm:p-3.5 rounded-2xl border border-[#E8E0D5] shadow-xs">
         <button
           type="button"
           disabled={submitting}
+          aria-current={step === 1 ? 'step' : undefined}
           onClick={() => goToStep(1)}
-          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-            step >= 1 ? 'text-[#A14D46]' : 'text-gray-400'
+          className={`flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+            step >= 1 ? 'text-[var(--rose-accent)]' : 'text-[var(--text-muted)]/60'
           }`}
         >
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 1 ? 'bg-[#F8EBE8] text-[#A14D46]' : 'bg-gray-100 text-gray-400'}`}>
-            1
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 ${step > 1 ? 'bg-[var(--rose-accent)] text-white' : step === 1 ? 'bg-[#F8EBE8] text-[var(--rose-accent)]' : 'bg-gray-100 text-gray-400'}`}>
+            {step > 1 ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : 1}
           </span>
-          <span className="hidden sm:inline">Контакты</span>
+          <span>Контакты</span>
         </button>
-        <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-300 shrink-0" />
+        <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-300 shrink-0" aria-hidden="true" />
         <button
           type="button"
           disabled={submitting}
+          aria-current={step === 2 ? 'step' : undefined}
           onClick={() => goToStep(2)}
-          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors disabled:opacity-50 ${
-            step >= 2 ? 'text-[#A14D46]' : 'text-gray-400'
+          className={`flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+            step >= 2 ? 'text-[var(--rose-accent)]' : 'text-[var(--text-muted)]/60'
           }`}
         >
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 2 ? 'bg-[#F8EBE8] text-[#A14D46]' : 'bg-gray-100 text-gray-400'}`}>
-            2
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 ${step > 2 ? 'bg-[var(--rose-accent)] text-white' : step === 2 ? 'bg-[#F8EBE8] text-[var(--rose-accent)]' : 'bg-gray-100 text-gray-400'}`}>
+            {step > 2 ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : 2}
           </span>
-          <span className="hidden sm:inline">Доставка</span>
+          <span>Доставка</span>
         </button>
-        <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-300 shrink-0" />
+        <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-300 shrink-0" aria-hidden="true" />
         <button
           type="button"
           disabled={submitting}
+          aria-current={step === 3 ? 'step' : undefined}
           onClick={() => goToStep(3)}
-          className={`flex items-center gap-1.5 sm:gap-2 text-xs font-bold transition-colors disabled:opacity-50 ${
-            step >= 3 ? 'text-[#A14D46]' : 'text-gray-400'
+          className={`flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+            step >= 3 ? 'text-[var(--rose-accent)]' : 'text-[var(--text-muted)]/60'
           }`}
         >
-          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${step >= 3 ? 'bg-[#F8EBE8] text-[#A14D46]' : 'bg-gray-100 text-gray-400'}`}>
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 ${step === 3 ? 'bg-[#F8EBE8] text-[var(--rose-accent)]' : 'bg-gray-100 text-gray-400'}`}>
             3
           </span>
-          <span className="hidden sm:inline">Оплата</span>
+          <span>Оплата</span>
         </button>
       </div>
+
+      {/* Collapsible Mobile Order Summary */}
+      <details className="lg:hidden bg-white rounded-2xl border border-[#E8E0D5] shadow-xs overflow-hidden group">
+        <summary className="list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-3 p-4 cursor-pointer select-none">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-bold text-[#33261D]">
+              Ваш заказ ({cartItems.length})
+            </span>
+            <ChevronDown className="w-4 h-4 text-[var(--text-muted)] transition-transform duration-200 group-open:rotate-180 shrink-0" aria-hidden="true" />
+          </div>
+          <span className="text-sm font-extrabold text-[#4A3A0B] tabular-nums shrink-0">
+            {formatOrderAmount(grandTotal)} сомони
+          </span>
+        </summary>
+        <div className="px-4 pb-4 pt-2 border-t border-[#E8E0D5] space-y-4">
+          <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+            {cartItems.map((item) => (
+              <div key={item.id} className="flex gap-3 text-xs">
+                <img
+                  src={imagesForColor(item.product, item.selectedColor)[0] ?? "/logo-bear.png"}
+                  {...imageAttributes(imagesForColor(item.product, item.selectedColor)[0])}
+                  sizes="64px"
+                  alt={item.product.name}
+                  className="w-12 h-12 object-cover rounded-lg border border-[#E8E0D5] shrink-0"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <div className="flex-1 min-w-0">
+                  <h4 className="font-bold text-[#33261D] truncate">{item.product.name}</h4>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {item.selectedColor.name} | {item.selectedSize} | {item.quantity} шт.
+                  </div>
+                  <div className="font-extrabold text-[#4A3A0B] mt-0.5 tabular-nums">
+                    {formatPrice((item.product.price * item.quantity))} сомони
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-3 border-t border-[#E8E0D5] space-y-2 text-xs text-[var(--text-muted)]">
+            <div className="flex justify-between">
+              <span>Товары:</span>
+              <span className="font-bold text-[#33261D] tabular-nums">{formatOrderAmount(subtotal)} сомони</span>
+            </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between text-emerald-600 font-medium">
+                <span>Скидка ({promoCode}):</span>
+                <span className="tabular-nums">-{formatOrderAmount(discountAmount)} сомони</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>Доставка:</span>
+              <span className="tabular-nums">{deliveryFee === 0 ? 'Бесплатно' : `${formatPrice(deliveryFee)} сомони`}</span>
+            </div>
+            <div className="flex justify-between text-sm font-extrabold text-[#4A3A0B] pt-2 border-t border-[#E8E0D5]">
+              <span>Итого:</span>
+              <span className="tabular-nums">{formatOrderAmount(grandTotal)} сомони</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-2 border-t border-[#E8E0D5]/70 text-[11px] text-[var(--text-muted)]">
+            <ShieldCheck className="w-4 h-4 text-[var(--rose-accent)] shrink-0" aria-hidden="true" />
+            <span>Оплата после проверки при получении</span>
+          </div>
+        </div>
+      </details>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 items-start">
         {/* Form Column */}
@@ -335,7 +451,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       autoComplete="name"
                       placeholder="Анна Рахимова"
                       value={formData.fullName}
-                      onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                      onChange={(e) => {
+                        setFormData({ ...formData, fullName: e.target.value });
+                        if (step1Error) setStep1Error('');
+                      }}
                       className="w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs text-[#33261D] focus:outline-none focus:border-[#E2A69B]"
                     />
                   </div>
@@ -350,7 +469,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       autoComplete="tel"
                       placeholder="+992 (99) 000-00-00"
                       value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      onChange={(e) => {
+                        setFormData({ ...formData, phone: e.target.value });
+                        if (step1Error) setStep1Error('');
+                      }}
                       className="w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs text-[#33261D] focus:outline-none focus:border-[#E2A69B]"
                     />
                   </div>
@@ -366,7 +488,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                     autoComplete="email"
                     placeholder="anna@example.com"
                     value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    onChange={(e) => {
+                      setFormData({ ...formData, email: e.target.value });
+                      if (step1Error) setStep1Error('');
+                    }}
                     className="w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs text-[#33261D] focus:outline-none focus:border-[#E2A69B]"
                   />
                 </div>
@@ -384,7 +509,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         setStep(2);
                       }
                     }}
-                    className="w-full sm:w-auto min-h-[46px] px-7 py-3 bg-[#E2A69B] text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-[#C88B80] active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto min-h-[46px] px-7 py-3 bg-[var(--rose-accent)] text-white text-xs font-bold uppercase tracking-wider rounded-xl hover:bg-[var(--rose-accent-hover)] active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     <span>Далее к доставке</span>
                     <ArrowRight className="w-4 h-4" />
@@ -402,16 +527,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             {/* STEP 2: Delivery */}
             {step === 2 && (
               <div className="space-y-4 animate-fade-in">
-                <h3 className="text-base font-bold text-[#33261D] border-b border-[#E8E0D5] pb-3">
-                  2. Способ доставки
+                <h3 className="text-base font-bold text-[#33261D] border-b border-[#E8E0D5] pb-3 flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-[var(--rose-accent)] shrink-0" aria-hidden="true" />
+                  <span>2. Способ доставки</span>
                 </h3>
 
                 <div className="space-y-3">
                   {([
-                    { id: 'pickup', title: 'Доставка по всему Таджикистану (пункт выдачи)', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
-                    { id: 'courier', title: 'Курьерская доставка до двери', fee: 'от 390 сомони (Бесплатно от 5 000 сомони)' },
-                    { id: 'showroom', title: `Самовывоз из магазина — только ${SHOWROOM_CITY}`, fee: 'Бесплатно' },
-                  ] as const).map((method) => (
+                    { id: 'courier' as const, title: 'Курьерская доставка до двери', fee: formatMethodHint('courier', courierQuote) },
+                    { id: 'pickup' as const, title: 'Доставка по всему Таджикистану (пункт выдачи)', fee: formatMethodHint('pickup', pickupQuote) },
+                    ...(deliveryConfig.settings.showroomEnabled
+                      ? [{ id: 'showroom' as const, title: `Самовывоз из магазина — только ${showroomCity}`, fee: 'Бесплатно' }]
+                      : []),
+                  ]).map((method) => (
                     <label
                       key={method.id}
                       className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl border cursor-pointer transition-all ${
@@ -425,12 +553,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           type="radio"
                           name="deliveryMethod"
                           checked={formData.deliveryMethod === method.id}
-                          onChange={() => setFormData({ ...formData, deliveryMethod: method.id })}
-                          className="w-4 h-4 accent-[#E2A69B] cursor-pointer"
+                          onChange={() => {
+                            setFormData({ ...formData, deliveryMethod: method.id });
+                            if (submitError) setSubmitError('');
+                          }}
+                          className="w-4 h-4 accent-[#A14D46] cursor-pointer"
                         />
                         <div>
                           <h4 className="text-xs font-bold leading-snug">{method.title}</h4>
-                          <span className="text-[11px] text-[#7A695D]">{method.fee}</span>
+                          <span className="text-[11px] text-[var(--text-muted)] tabular-nums">{method.fee}</span>
                         </div>
                       </div>
                     </label>
@@ -438,31 +569,85 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </div>
 
                 {formData.deliveryMethod === 'showroom' ? (
-                  <p className="text-xs text-[#7A695D]">{shopAddress}. Номер дома и время уточнит менеджер.</p>
+                  <p className="text-xs text-[var(--text-muted)]">{shopAddress}. Номер дома и время уточнит менеджер.</p>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="block text-xs font-semibold text-[#33261D]">
-                      Город или населённый пункт
-                      <input
-                        type="text"
-                        autoComplete="address-level2"
-                        placeholder="Например, Истаравшан"
-                        value={formData.city}
-                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                        className="mt-1.5 w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
-                      />
-                    </label>
-                    <label className="block text-xs font-semibold text-[#33261D]">
-                      {formData.deliveryMethod === 'courier' ? 'Адрес доставки' : 'Пункт выдачи (необязательно)'}
-                      <input
-                        type="text"
-                        autoComplete={formData.deliveryMethod === 'courier' ? 'street-address' : undefined}
-                        placeholder={formData.deliveryMethod === 'courier' ? 'Улица, дом, квартира' : 'Укажите, если уже выбрали'}
-                        value={formData.address}
-                        onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                        className="mt-1.5 w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
-                      />
-                    </label>
+                  <div className="space-y-3">
+                    {activeZones.length > 0 && (
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-semibold text-[var(--text-muted)]">Быстрый выбор города:</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeZones.map((zone) => {
+                            const chipCity = primaryCityLabel(zone);
+                            const chipFee = formData.deliveryMethod === 'pickup' ? zone.pickupFee : zone.courierFee;
+                            const isSelected = deliveryQuote.matchedZone?.id === zone.id;
+                            return (
+                              <button
+                                key={zone.id}
+                                type="button"
+                                onClick={() => {
+                                  setFormData({ ...formData, city: chipCity });
+                                  if (submitError) setSubmitError('');
+                                }}
+                                className={`min-h-[34px] px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer tabular-nums ${
+                                  isSelected
+                                    ? 'bg-[#4A3A0B] text-[#F7F1E5] border-[#4A3A0B]'
+                                    : 'bg-[#FAF6F0] text-[#4A3A0B] border-[#E8E0D5] hover:border-[#E2A69B]'
+                                }`}
+                              >
+                                {chipCity} · {formatPrice(chipFee)} с.
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-xs font-semibold text-[#33261D]">
+                        Город или населённый пункт *
+                        <input
+                          type="text"
+                          autoComplete="address-level2"
+                          placeholder="Например, Истаравшан"
+                          value={formData.city}
+                          onChange={(e) => {
+                            setFormData({ ...formData, city: e.target.value });
+                            if (submitError) setSubmitError('');
+                          }}
+                          className="mt-1.5 w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-[#33261D]">
+                        {formData.deliveryMethod === 'courier' ? 'Адрес доставки *' : 'Пункт выдачи (необязательно)'}
+                        <input
+                          type="text"
+                          autoComplete={formData.deliveryMethod === 'courier' ? 'street-address' : undefined}
+                          placeholder={formData.deliveryMethod === 'courier' ? 'Улица, дом, квартира' : 'Укажите, если уже выбрали'}
+                          value={formData.address}
+                          onChange={(e) => {
+                            setFormData({ ...formData, address: e.target.value });
+                            if (submitError) setSubmitError('');
+                          }}
+                          className="mt-1.5 w-full p-3 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs focus:outline-none focus:border-[#E2A69B]"
+                        />
+                      </label>
+                    </div>
+
+                    {hasCity && (
+                      <div className="rounded-xl bg-[#FAF6F0] border border-[#E8E0D5] px-3.5 py-2.5 text-[11px] text-[#4A3A0B] flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {deliveryQuote.matchedZone
+                            ? `Тариф: ${deliveryQuote.matchedZone.name}`
+                            : 'Базовый тариф для других городов Таджикистана'}
+                          {deliveryQuote.estimatedDays ? ` · ${deliveryQuote.estimatedDays}` : ''}
+                        </span>
+                        <span className="font-bold tabular-nums">
+                          {deliveryQuote.isFree
+                            ? 'Доставка бесплатно'
+                            : `${formatPrice(deliveryQuote.fee)} сомони${deliveryQuote.remainingForFree > 0 ? ` (ещё ${formatOrderAmount(deliveryQuote.remainingForFree)} с. до бесплатной)` : ''}`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -470,7 +655,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="min-h-[48px] px-5 py-2.5 border border-[#E8E0D5] text-xs font-bold text-[#7A695D] rounded-2xl hover:bg-[#FAF6F0] hover:text-[#33261D] transition-colors cursor-pointer flex items-center gap-1.5"
+                    className="min-h-[48px] px-5 py-2.5 border border-[#E8E0D5] text-xs font-bold text-[var(--text-muted)] rounded-2xl hover:bg-[#FAF6F0] hover:text-[#33261D] transition-colors cursor-pointer flex items-center gap-1.5"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     <span>Назад</span>
@@ -483,7 +668,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       else { setSubmitError(''); setStep(3); }
                     }}
                     disabled={Boolean(validateDelivery())}
-                    className="min-h-[48px] px-6 py-2.5 bg-[#E2A69B] text-white text-xs font-bold uppercase tracking-wider rounded-2xl hover:bg-[#C88B80] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-1.5"
+                    className="min-h-[48px] px-6 py-2.5 bg-[var(--rose-accent)] text-white text-xs font-bold uppercase tracking-wider rounded-2xl hover:bg-[var(--rose-accent-hover)] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--rose-accent)]"
                   >
                     <span>Далее к оплате</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -495,8 +680,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             {/* STEP 3: Payment */}
             {step === 3 && (
               <div className="space-y-4 animate-fade-in">
-                <h3 className="text-base font-bold text-[#33261D] border-b border-[#E8E0D5] pb-3">
-                  3. Способ оплаты
+                <h3 className="text-base font-bold text-[#33261D] border-b border-[#E8E0D5] pb-3 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-[var(--rose-accent)] shrink-0" aria-hidden="true" />
+                  <span>3. Способ оплаты</span>
                 </h3>
 
                 <div className="space-y-3">
@@ -574,11 +760,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </form>
         </div>
 
-        {/* Summary Sidebar */}
-        <div className="bg-white p-5 sm:p-6 rounded-3xl border border-[#E8E0D5] shadow-sm space-y-4 lg:sticky lg:top-24">
+        {/* Summary Sidebar (Desktop) */}
+        <div className="hidden lg:block bg-white p-5 sm:p-6 rounded-3xl border border-[#E8E0D5] shadow-sm space-y-4 lg:sticky lg:top-24">
           <h3 className="text-sm font-bold text-[#33261D] border-b border-[#E8E0D5] pb-3 flex items-center justify-between">
             <span>Ваш заказ</span>
-            <span className="text-xs font-semibold text-[#E2A69B]">{cartItems.length} товаров</span>
+            <span className="text-xs font-semibold text-[var(--rose-accent)] tabular-nums">{cartItems.length} товаров</span>
           </h3>
 
           <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
@@ -595,10 +781,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 />
                 <div className="flex-1 min-w-0">
                   <h4 className="font-bold text-[#33261D] truncate">{item.product.name}</h4>
-                  <div className="text-[10px] text-[#7A695D]">
+                  <div className="text-[10px] text-[var(--text-muted)]">
                     {item.selectedColor.name} | {item.selectedSize} | {item.quantity} шт.
                   </div>
-                  <div className="font-extrabold text-[#4A3A0B] mt-0.5">
+                  <div className="font-extrabold text-[#4A3A0B] mt-0.5 tabular-nums">
                     {formatPrice((item.product.price * item.quantity))} сомони
                   </div>
                 </div>
@@ -606,25 +792,30 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             ))}
           </div>
 
-          <div className="pt-3 border-t border-[#E8E0D5] space-y-2 text-xs text-[#7A695D]">
+          <div className="pt-3 border-t border-[#E8E0D5] space-y-2 text-xs text-[var(--text-muted)]">
             <div className="flex justify-between">
               <span>Товары:</span>
-              <span className="font-bold text-[#33261D]">{formatOrderAmount(subtotal)} сомони</span>
+              <span className="font-bold text-[#33261D] tabular-nums">{formatOrderAmount(subtotal)} сомони</span>
             </div>
             {discountAmount > 0 && (
               <div className="flex justify-between text-emerald-600 font-medium">
                 <span>Скидка ({promoCode}):</span>
-                <span>-{formatOrderAmount(discountAmount)} сомони</span>
+                <span className="tabular-nums">-{formatOrderAmount(discountAmount)} сомони</span>
               </div>
             )}
             <div className="flex justify-between">
               <span>Доставка:</span>
-              <span>{deliveryFee === 0 ? 'Бесплатно' : `${formatPrice(deliveryFee)} сомони`}</span>
+              <span className="tabular-nums">{deliveryFee === 0 ? 'Бесплатно' : `${formatPrice(deliveryFee)} сомони`}</span>
             </div>
             <div className="flex justify-between text-sm font-extrabold text-[#4A3A0B] pt-2 border-t border-[#E8E0D5]">
               <span>Итого:</span>
-              <span>{formatOrderAmount(grandTotal)} сомони</span>
+              <span className="tabular-nums">{formatOrderAmount(grandTotal)} сомони</span>
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-3 border-t border-[#E8E0D5]/70 text-[11px] text-[var(--text-muted)]">
+            <ShieldCheck className="w-4 h-4 text-[var(--rose-accent)] shrink-0" aria-hidden="true" />
+            <span>Оплата после проверки при получении</span>
           </div>
         </div>
       </div>

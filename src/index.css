@@ -5,13 +5,15 @@
     --rose-blush: #E2A69B;
     --rose-blush-hover: #C88B80;
     --rose-blush-light: #F8EBE8;
+    --rose-accent: #A14D46;
+    --rose-accent-hover: #8B3E38;
     --cocoa-brown: #4A3A0B;
     --cocoa-brown-dark: #2C2008;
     --soft-beige: #F7F1E5;
     --soft-beige-dark: #EFE7D8;
     --card-bg: #FFFFFF;
     --text-main: #4A3A0B;
-    --text-muted: #7A695D;
+    --text-muted: #615145;
     --border-subtle: #E8E0D5;
 
     /* Emil Kowalski motion design curves */

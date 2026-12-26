@@ -7,13 +7,15 @@ import { X, ShoppingBag, Trash2, ArrowRight, Tag, Truck, AlertTriangle } from 'l
 import { formatPrice, formatOrderAmount } from '../utils/format';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
-import { AnimatePresence, motion, useMotionValue, useTransform, animate } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, useMotionValue, useTransform, animate } from 'motion/react';
 import { checkCartStock, maxPurchasableQty, MAX_CART_QUANTITY, StockStatus } from '../lib/stockCheck';
+import { DEFAULT_DELIVERY_CONFIG, type DeliveryConfig } from '../lib/deliveryMath';
 
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
+  deliveryConfig?: DeliveryConfig;
   onUpdateQuantity: (cartItemId: string, newQuantity: number) => void;
   onRemoveItem: (cartItemId: string) => void;
   onProceedToCheckout: () => void;
@@ -26,6 +28,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
   cartItems,
+  deliveryConfig = DEFAULT_DELIVERY_CONFIG,
   onUpdateQuantity,
   onRemoveItem,
   onProceedToCheckout,
@@ -96,6 +99,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   }, [isOpen, cartItems.length]);
 
   const dragX = useMotionValue(0);
+  const dragControls = useDragControls();
   const backdropOpacity = useTransform(dragX, [0, 280], [1, 0.15]);
 
   useEffect(() => {
@@ -104,14 +108,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   }, [isOpen, dragX]);
 
-  const FREE_SHIPPING_THRESHOLD = 5000;
+  const { freeShippingEnabled, freeShippingThreshold, showroomEnabled, showroomCity } = deliveryConfig.settings;
   const subtotal = cartItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const discountAmount = getPromoDiscount(subtotal, promoDiscount);
   const minimumNotMet = Boolean(promoDiscount && subtotal < promoDiscount.minimumSubtotal);
   const showPromoSuccess = Boolean(promoSuccess) && (discountAmount > 0 || promoSuccess.includes('Индивидуальный'));
   const total = subtotal - discountAmount;
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - total);
-  const progressPercent = Math.min(100, Math.round((total / FREE_SHIPPING_THRESHOLD) * 100));
+  const showFreeShippingBar = freeShippingEnabled && freeShippingThreshold > 0;
+  const remainingForFreeShipping = showFreeShippingBar ? Math.max(0, freeShippingThreshold - total) : 0;
+  const progressPercent = showFreeShippingBar
+    ? Math.min(100, Math.round((total / freeShippingThreshold) * 100))
+    : 0;
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,6 +160,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           ref={dialogRef}
           style={{ x: dragX }}
           drag="x"
+          dragControls={dragControls}
+          dragListener={false}
           dragDirectionLock
           dragConstraints={{ left: 0 }}
           dragElastic={{ left: 0.04, right: 0.35 }}
@@ -173,49 +182,70 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           animate={{ transform: 'translateX(0%)' }}
           exit={{ transform: 'translateX(100%)' }}
           transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
-          className="w-full max-w-md bg-white shadow-2xl flex flex-col border-l border-[#E8E0D5] h-full"
+          className="relative w-full max-w-md bg-white shadow-2xl flex flex-col border-l border-[#E8E0D5] h-full"
         >
+          {/* Scoped left-edge swipe grabber to keep vertical scroll smooth */}
+          <div
+            onPointerDown={(e) => dragControls.start(e)}
+            aria-hidden="true"
+            className="absolute left-0 inset-y-0 w-5 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing z-10"
+          >
+            <span className="w-1 h-10 rounded-full bg-[#E6DDD0]" />
+          </div>
+
           {/* Header */}
-          <div className="p-4 sm:p-5 bg-white border-b border-[#E8E0D5] flex items-center justify-between shrink-0">
+          <div
+            onPointerDown={(e) => {
+              if (!(e.target as HTMLElement).closest('button')) {
+                dragControls.start(e);
+              }
+            }}
+            className="p-4 sm:p-5 bg-white border-b border-[#E8E0D5] flex items-center justify-between shrink-0 touch-none"
+          >
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#F8EBE8] flex items-center justify-center text-[#E2A69B]">
+              <div className="w-8 h-8 rounded-full bg-[#F8EBE8] flex items-center justify-center text-[var(--rose-accent)]">
                 <ShoppingBag className="w-4 h-4" />
               </div>
               <h3 className="text-base font-bold font-serif text-[#33261D] flex items-center">
-                Корзина <span className="text-[11px] font-sans font-bold text-[#E2A69B] bg-[#F8EBE8] px-2 py-0.5 rounded-full ml-2 tabular-nums">{cartItems.length}</span>
+                Корзина <span className="text-[11px] font-sans font-bold text-[var(--rose-accent)] bg-[#F8EBE8] px-2 py-0.5 rounded-full ml-2 tabular-nums">{cartItems.length}</span>
               </h3>
             </div>
             <button
               onClick={onClose}
               aria-label="Закрыть корзину"
-              className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#7A695D] hover:text-[#33261D] rounded-full hover:bg-white/60 transition-colors cursor-pointer"
+              className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[#33261D] rounded-full hover:bg-white/60 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Free Shipping Progress */}
-          {cartItems.length > 0 && (
+          {cartItems.length > 0 && showFreeShippingBar && (
             <div className="p-3.5 sm:p-4 bg-[#FAF6F0] border-b border-[#E8E0D5] shrink-0">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#33261D] mb-1.5">
-                <span className="flex items-center gap-1.5">
-                  <Truck className="w-4 h-4 text-[#E2A69B] shrink-0" />
-                  <span className="truncate">
+              <div className="flex items-start justify-between gap-2 text-xs font-semibold text-[#33261D] mb-1.5">
+                <span className="flex items-start gap-1.5 min-w-0">
+                  <Truck className="w-4 h-4 text-[var(--rose-accent)] shrink-0 mt-0.5" />
+                  <span className="leading-snug">
                     {remainingForFreeShipping > 0
-                      ? `Еще ${formatPrice(remainingForFreeShipping)} сомони до бесплатной доставки`
-                      : '🎉 Бесплатная доставка получена!'}
+                      ? `Еще ${formatOrderAmount(remainingForFreeShipping)} сомони до бесплатной доставки`
+                      : 'Бесплатная доставка получена!'}
                   </span>
                 </span>
-                <span className="text-[#E2A69B] font-bold tabular-nums">{progressPercent}%</span>
+                <span className="text-[var(--rose-accent)] font-bold tabular-nums shrink-0">{progressPercent}%</span>
               </div>
               <div className="w-full bg-[#E8E0D5] h-2 rounded-full overflow-hidden">
                 <motion.div
-                  className="bg-[#E2A69B] h-full w-full origin-left rounded-full"
+                  className="bg-[var(--rose-accent)] h-full w-full origin-left rounded-full"
                   initial={false}
                   animate={{ scaleX: progressPercent / 100 }}
                   transition={{ type: 'spring', stiffness: 260, damping: 28 }}
                 />
               </div>
+              {remainingForFreeShipping > 0 && showroomEnabled && (
+                <p className="text-[11px] text-[var(--text-muted)] mt-1.5">
+                  Самовывоз ({showroomCity}) — всегда бесплатно
+                </p>
+              )}
             </div>
           )}
 
@@ -235,7 +265,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     onClose();
                     onNavigateToCatalog();
                   }}
-                  className="min-h-[44px] px-6 py-3 bg-[#E2A69B] hover:bg-[#C88B80] active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
+                  className="min-h-[44px] px-6 py-3 bg-[var(--rose-accent)] hover:bg-[var(--rose-accent-hover)] active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer"
                 >
                   Перейти в каталог
                 </button>
@@ -405,7 +435,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 <div className="flex justify-between">
                   <span>Доставка:</span>
                   <span>
-                    {remainingForFreeShipping === 0 ? (
+                    {showFreeShippingBar && remainingForFreeShipping === 0 ? (
                       <span className="text-emerald-600 font-bold">Бесплатно</span>
                     ) : (
                       'Рассчитается при оформлении'
@@ -442,7 +472,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               <button
                 onClick={handleProceedToCheckout}
                 disabled={stockLoading || hasStockIssues}
-                className="w-full min-h-[48px] py-3.5 bg-[#E2A69B] hover:bg-[#C88B80] active:scale-[0.99] text-white text-xs font-bold uppercase tracking-wider rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#E2A69B] cursor-pointer"
+                className="w-full min-h-[48px] py-3.5 bg-[var(--rose-accent)] hover:bg-[var(--rose-accent-hover)] active:scale-[0.99] text-white text-xs font-bold uppercase tracking-wider rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--rose-accent)] cursor-pointer"
               >
                 <span>
                   {stockLoading

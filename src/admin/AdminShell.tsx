@@ -13,6 +13,7 @@ import {
   ArrowRight,
   X,
   Sparkles,
+  Truck,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { navigate } from './navigation';
@@ -22,6 +23,7 @@ export type AdminPath =
   | '/admin/products'
   | '/admin/looks'
   | '/admin/orders'
+  | '/admin/delivery'
   | '/admin/promo-codes'
   | '/admin/reviews';
 
@@ -44,6 +46,7 @@ const NAV_ITEMS: {
 }[] = [
   { path: '/admin', label: 'Обзор', mobileLabel: 'Обзор', keywords: 'дашборд статистика выручка сводка', icon: LayoutDashboard },
   { path: '/admin/orders', label: 'Заказы', mobileLabel: 'Заказы', keywords: 'доставка канбан клиенты whatsapp накладная', icon: ShoppingBag },
+  { path: '/admin/delivery', label: 'Доставка', mobileLabel: 'Дост.', keywords: 'доставка тарифы курьер города бесплатно самовывоз', icon: Truck },
   { path: '/admin/products', label: 'Товары', mobileLabel: 'Товары', keywords: 'каталог модели остатки коллекции витрина', icon: Package },
   { path: '/admin/looks', label: 'Образы', mobileLabel: 'Образы', keywords: 'собери образ точки фото лукбук главная', icon: Sparkles },
   { path: '/admin/promo-codes', label: 'Промокоды', mobileLabel: 'Промо', keywords: 'скидки купоны акции', icon: Tag },
@@ -268,10 +271,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
       {/* Native Mobile Bottom Tab Bar */}
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E6DDD0] px-2 pt-1.5 pb-safe"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E6DDD0] px-1 pt-1.5 pb-safe"
         aria-label="Разделы админки (мобильная навигация)"
       >
-        <div className="grid grid-cols-6 gap-1 pb-1.5">
+        <div className="grid grid-cols-7 gap-0.5 pb-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activePath === item.path;
@@ -283,18 +286,18 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => navigate(item.path)}
-                className={`relative min-h-[48px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors cursor-pointer ${
+                className={`relative min-h-[48px] min-w-0 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[9px] font-semibold transition-colors cursor-pointer ${
                   isActive ? 'text-[#4A3A0B]' : 'text-[#7A695D]'
                 }`}
               >
                 <span
-                  className={`relative px-3 py-1 rounded-full transition-colors ${
+                  className={`relative px-2 py-1 rounded-full transition-colors ${
                     isActive ? 'bg-[#4A3A0B] text-[#F7F1E5]' : ''
                   }`}
                 >
                   <Icon className="w-4 h-4" />
                   {hasPending && (
-                    <span className="absolute -top-0.5 right-1 w-2 h-2 rounded-full bg-[#E2A69B] ring-2 ring-[#FAF6F0]" />
+                    <span className="absolute -top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#E2A69B] ring-2 ring-[#FAF6F0]" />
                   )}
                 </span>
                 <span className="truncate max-w-full">{item.mobileLabel}</span>

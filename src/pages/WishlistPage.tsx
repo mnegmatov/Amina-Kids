@@ -21,7 +21,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
   onSelectProduct,
 }) => {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8 pb-safe">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8 pb-safe">
       <div className="flex items-center justify-between border-b border-[#E8E0D5] pb-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B]">Избранные товары</h1>

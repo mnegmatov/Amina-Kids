@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { normalizePhoneNumber } from '../utils/format.ts';
+import { calculateDeliveryQuote, DEFAULT_DELIVERY_CONFIG } from '../lib/deliveryMath.ts';
 
 describe('Security & Business Logic Audit Tests', () => {
 
@@ -24,43 +25,56 @@ describe('Security & Business Logic Audit Tests', () => {
     function computeTotals(
       items: Array<{ price: number; quantity: number }>,
       deliveryMethod: 'courier' | 'pickup' | 'showroom',
-      discountPercentage: number = 0
+      discountPercentage: number = 0,
+      city: string = 'Худжанд',
     ) {
       const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
       const discountAmount = Math.round(subtotal * (discountPercentage / 100));
       const effectiveSubtotal = subtotal - discountAmount;
-      const deliveryAmount = deliveryMethod === 'showroom' ? 0 : effectiveSubtotal >= 5000 ? 0 : 390;
+      const deliveryAmount = calculateDeliveryQuote({
+        deliveryMethod,
+        city,
+        netSubtotal: effectiveSubtotal,
+        config: DEFAULT_DELIVERY_CONFIG,
+      }).fee;
       const totalAmount = effectiveSubtotal + deliveryAmount;
       return { subtotal, discountAmount, deliveryAmount, totalAmount };
     }
 
-    it('should charge 390 delivery fee for standard orders below 5000 somoni', () => {
-      const totals = computeTotals([{ price: 1000, quantity: 2 }], 'courier', 0);
-      assert.equal(totals.subtotal, 2000);
-      assert.equal(totals.deliveryAmount, 390);
-      assert.equal(totals.totalAmount, 2390);
+    it('should charge realistic city-specific delivery fees below 500 somoni', () => {
+      const khujandCourier = computeTotals([{ price: 200, quantity: 1 }], 'courier', 0, 'Худжанд');
+      assert.equal(khujandCourier.deliveryAmount, 20);
+      assert.equal(khujandCourier.totalAmount, 220);
+
+      const dushanbeCourier = computeTotals([{ price: 200, quantity: 1 }], 'courier', 0, 'Душанбе');
+      assert.equal(dushanbeCourier.deliveryAmount, 40);
+      assert.equal(dushanbeCourier.totalAmount, 240);
+
+      const unlistedCity = computeTotals([{ price: 200, quantity: 1 }], 'courier', 0, 'Ашт');
+      assert.equal(unlistedCity.deliveryAmount, 35);
+      assert.equal(unlistedCity.totalAmount, 235);
     });
 
-    it('should grant free delivery for orders at or above 5000 somoni', () => {
-      const totals = computeTotals([{ price: 2500, quantity: 2 }], 'courier', 0);
-      assert.equal(totals.subtotal, 5000);
+    it('should grant free delivery for orders at or above 500 somoni', () => {
+      const totals = computeTotals([{ price: 250, quantity: 2 }], 'courier', 0, 'Душанбе');
+      assert.equal(totals.subtotal, 500);
       assert.equal(totals.deliveryAmount, 0);
-      assert.equal(totals.totalAmount, 5000);
+      assert.equal(totals.totalAmount, 500);
     });
 
     it('should grant free delivery for showroom pickup regardless of order value', () => {
-      const totals = computeTotals([{ price: 300, quantity: 1 }], 'showroom', 0);
+      const totals = computeTotals([{ price: 150, quantity: 1 }], 'showroom', 0, 'Худжанд');
       assert.equal(totals.deliveryAmount, 0);
-      assert.equal(totals.totalAmount, 300);
+      assert.equal(totals.totalAmount, 150);
     });
 
-    it('should correctly apply promo discount before delivery calculation', () => {
-      // 5500 - 10% = 4950 (< 5000) -> delivery fee of 390 applies
-      const totals = computeTotals([{ price: 5500, quantity: 1 }], 'courier', 10);
-      assert.equal(totals.subtotal, 5500);
-      assert.equal(totals.discountAmount, 550);
-      assert.equal(totals.deliveryAmount, 390);
-      assert.equal(totals.totalAmount, 4950 + 390);
+    it('should correctly apply promo discount before delivery threshold calculation', () => {
+      // 520 - 10% = 468 (< 500) -> Khujand courier fee of 20 applies
+      const totals = computeTotals([{ price: 520, quantity: 1 }], 'courier', 10, 'Худжанд');
+      assert.equal(totals.subtotal, 520);
+      assert.equal(totals.discountAmount, 52);
+      assert.equal(totals.deliveryAmount, 20);
+      assert.equal(totals.totalAmount, 468 + 20);
     });
   });
 

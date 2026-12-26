@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { imageAttributes } from '../lib/images';
+import { matchesProductSearch } from '../lib/catalogOptions';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
@@ -29,6 +30,7 @@ interface HeaderProps {
   onOpenCart: () => void;
   products: Product[];
   onSelectProduct: (product: Product) => void;
+  onSearchInCatalog?: (query: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -40,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCart,
   products,
   onSelectProduct,
+  onSearchInCatalog,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -74,12 +77,7 @@ export const Header: React.FC<HeaderProps> = ({
   }, [mobileMenuOpen]);
 
   const filteredProducts = searchQuery.trim()
-    ? products.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.subcategory.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.category.toLowerCase().includes(searchQuery.toLowerCase())
-      )
+    ? products.filter((p) => matchesProductSearch(p, searchQuery))
     : [];
 
   const popularSearches = ['Платье', 'Комбинезон', 'Комплект', 'Пеленка', 'Для малышей'];
@@ -117,7 +115,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 bg-[#F7F1E5]/92 backdrop-blur-md border-b border-[#E6DDD0]/80 transition-all">
       {/* Main Navbar */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16 sm:h-[72px]">
           {/* Mobile Menu Toggle Button */}
           <div className="flex items-center lg:hidden">
@@ -213,12 +211,12 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => onNavigate('wishlist')}
               className={`relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${
                 activePage === 'wishlist'
-                  ? 'text-[#C88B80] bg-[#F8EBE8]'
-                  : 'text-[#4A3A0B] hover:text-[#C88B80] hover:bg-[#EFE7D8]/70'
+                  ? 'text-[var(--rose-accent)] bg-[#F8EBE8]'
+                  : 'text-[#4A3A0B] hover:text-[var(--rose-accent)] hover:bg-[#EFE7D8]/70'
               }`}
               aria-label={`Избранное, товаров: ${wishlistCount}`}
             >
-              <Heart className={`w-[19px] h-[19px] transition-transform ${wishlistCount > 0 ? 'text-[#E2A69B] fill-[#E2A69B]' : ''}`} />
+              <Heart className={`w-[19px] h-[19px] transition-transform ${wishlistCount > 0 ? 'text-[var(--rose-accent)] fill-[#E2A69B]' : ''}`} />
               <AnimatePresence>
                 {wishlistCount > 0 && (
                   <motion.span
@@ -227,7 +225,7 @@ export const Header: React.FC<HeaderProps> = ({
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                    className="absolute top-1.5 right-1 bg-[#E2A69B] text-white text-[10px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
+                    className="absolute top-1.5 right-1 bg-[var(--rose-accent)] text-white text-[10px] min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
                   >
                     {wishlistCount}
                   </motion.span>
@@ -238,7 +236,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Minimal Boutique Bag Button with Dusty Rose Count Badge */}
             <button
               onClick={onOpenCart}
-              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#4A3A0B] hover:text-[#C88B80] hover:bg-[#EFE7D8]/70 transition-all active:scale-95 cursor-pointer"
+              className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-[#4A3A0B] hover:text-[var(--rose-accent)] hover:bg-[#EFE7D8]/70 transition-all active:scale-95 cursor-pointer"
               aria-label={`Корзина, товаров: ${cartCount}, сумма: ${formatPrice(cartTotal)} сомони`}
             >
               <ShoppingBag className="w-[20px] h-[20px]" />
@@ -250,7 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.5, opacity: 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                    className="absolute top-1.5 right-1 bg-[#E2A69B] text-white text-[10px] min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
+                    className="absolute top-1.5 right-1 bg-[var(--rose-accent)] text-white text-[10px] min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center font-bold shadow-xs ring-2 ring-[#F7F1E5] tabular-nums"
                   >
                     {cartCount}
                   </motion.span>
@@ -351,7 +349,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {/* Results List */}
                   <div className="overflow-y-auto p-3 sm:p-4 divide-y divide-[#E8E0D5]/60 flex-1">
                     {searchQuery.trim() !== '' && filteredProducts.length === 0 ? (
-                      <div className="text-center py-10 px-4 text-[#7A695D]">
+                      <div className="text-center py-10 px-4 text-[var(--text-muted)]">
                         <p className="text-sm font-semibold text-[#4A3A0B]">Ничего не найдено</p>
                         <p className="text-xs mt-1">Попробуйте изменить запрос или проверить категорию</p>
                       </div>
@@ -381,14 +379,14 @@ export const Header: React.FC<HeaderProps> = ({
                               decoding="async"
                             />
                             <div className="min-w-0">
-                              <h4 className="text-xs sm:text-sm font-bold text-[#4A3A0B] group-hover:text-[#E2A69B] transition-colors truncate">
+                              <h4 className="text-xs sm:text-sm font-bold text-[#4A3A0B] group-hover:text-[var(--rose-accent)] transition-colors truncate">
                                 {product.name}
                               </h4>
-                              <span className="text-[11px] text-[#7A695D]">{product.subcategory}</span>
+                              <span className="text-[11px] text-[var(--text-muted)]">{product.subcategory}</span>
                             </div>
                           </div>
                           <div className="text-right shrink-0 ml-3">
-                            <span className="text-xs sm:text-sm font-extrabold text-[#4A3A0B] block">
+                            <span className="text-xs sm:text-sm font-extrabold text-[#4A3A0B] block tabular-nums">
                               {formatPrice(product.price)} с.
                             </span>
                           </div>
@@ -396,6 +394,23 @@ export const Header: React.FC<HeaderProps> = ({
                       ))
                     )}
                   </div>
+
+                  {/* Sticky Action to View All Results in Catalog */}
+                  {searchQuery.trim() !== '' && filteredProducts.length > 0 && onSearchInCatalog && (
+                    <div className="shrink-0 p-3 sm:p-4 border-t border-[#E8E0D5] bg-[#FAF6F0]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSearchInCatalog(searchQuery.trim());
+                          setSearchOpen(false);
+                          setSearchQuery('');
+                        }}
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#4A3A0B] hover:bg-[#2C2008] active:scale-[0.98] text-[#F7F1E5] text-xs font-semibold transition-all cursor-pointer tabular-nums"
+                      >
+                        Смотреть все результаты в каталоге ({filteredProducts.length})
+                      </button>
+                    </div>
+                  )}
                 </motion.div>
               </div>
             )}

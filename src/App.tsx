@@ -17,6 +17,7 @@ import { fetchProductCollections, type ProductCollection } from './lib/collectio
 import { fetchPublishedShopLooks, type ShopLook } from './lib/shopLooks';
 import { validatePromoCode, type PromoDiscount } from './lib/promoCodes';
 import { fetchPrivacyPolicy, type PrivacyPolicy } from './lib/privacyPolicy';
+import { DEFAULT_DELIVERY_CONFIG, fetchDeliveryConfig, type DeliveryConfig } from './lib/delivery';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { Toast } from './components/Toast';
@@ -57,6 +58,7 @@ export default function App() {
   const [activeCategory, setActiveCategory] = useState<ProductCategory | 'all'>(
     'all'
   );
+  const [catalogSearchQuery, setCatalogSearchQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   // Product catalog: loaded from Supabase, with the local PRODUCTS array
@@ -64,6 +66,7 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [collections, setCollections] = useState<ProductCollection[]>([]);
   const [shopLooks, setShopLooks] = useState<ShopLook[]>([]);
+  const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig>(DEFAULT_DELIVERY_CONFIG);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [productsLoading, setProductsLoading] = useState(true);
@@ -131,6 +134,11 @@ export default function App() {
       }).catch((err) => {
         console.error('Failed to load shop looks:', err);
         reportLoadError('Не удалось загрузить образы.');
+      });
+      fetchDeliveryConfig().then((config) => {
+        if (!cancelled) setDeliveryConfig(config);
+      }).catch(() => {
+        if (!cancelled) setDeliveryConfig(DEFAULT_DELIVERY_CONFIG);
       });
     }
 
@@ -477,6 +485,7 @@ export default function App() {
     const targetCategory = category ?? 'all';
     if (page === 'catalog') {
       setActiveCategory(targetCategory);
+      setCatalogSearchQuery('');
     }
 
     if (pushHistory) {
@@ -496,6 +505,22 @@ export default function App() {
       );
     }
 
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    });
+  };
+
+  const handleSearchInCatalog = (query: string) => {
+    setCatalogSearchQuery(query.trim());
+    setActivePage('catalog');
+    setSelectedProduct(null);
+    setActiveCategory('all');
+    window.history.pushState(
+      { page: 'catalog', category: 'all', productId: null },
+      '',
+      '?page=catalog'
+    );
     window.scrollTo({
       top: 0,
       behavior: 'smooth',
@@ -581,6 +606,7 @@ export default function App() {
         onOpenCart={() => setCartDrawerOpen(true)}
         products={catalogProducts}
         onSelectProduct={handleSelectProduct}
+        onSearchInCatalog={handleSearchInCatalog}
       />
 
       {refreshing && <p role="status" className="p-2 text-center text-xs">Обновляем витрину…</p>}
@@ -629,6 +655,8 @@ export default function App() {
             collections={collections}
             initialCategory={activeCategory}
             onCategoryChange={handleCatalogCategoryChange}
+            initialSearchQuery={catalogSearchQuery}
+            onSearchQueryChange={setCatalogSearchQuery}
             onOpenQuickView={(product) =>
               setQuickViewProduct(product)
             }
@@ -676,6 +704,7 @@ export default function App() {
                 setQuickViewProduct(product)
               }
               wishlistIds={wishlistIds}
+              deliveryConfig={deliveryConfig}
             />
           )}
 
@@ -694,6 +723,7 @@ export default function App() {
             promoNeedsPhone={promoNeedsPhone}
             privacyPolicy={privacyPolicy}
             onPrivacyPolicyChanged={reloadPrivacyPolicy}
+            deliveryConfig={deliveryConfig}
           />
         )}
 
@@ -704,7 +734,7 @@ export default function App() {
         )}
 
         {activePage === 'shipping' && (
-          <ShippingPage />
+          <ShippingPage deliveryConfig={deliveryConfig} />
         )}
 
         {activePage === 'contacts' && (
@@ -788,6 +818,7 @@ export default function App() {
         item={quickBuyItem}
         privacyPolicy={privacyPolicy}
         onPrivacyPolicyChanged={reloadPrivacyPolicy}
+        deliveryConfig={deliveryConfig}
         onClose={() =>
           setQuickBuyItem(null)
         }
@@ -807,6 +838,7 @@ export default function App() {
           setCartDrawerOpen(false)
         }
         cartItems={cartItems}
+        deliveryConfig={deliveryConfig}
         onUpdateQuantity={
           handleUpdateCartQuantity
         }

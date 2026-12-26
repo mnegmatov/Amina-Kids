@@ -114,7 +114,7 @@ test('direct product link back navigation, stock badge, review retry and product
   await page.getByRole('button', { name: 'Назад' }).click();
   await expect(page).toHaveURL(/page=catalog/);
   await page.goto('/?product=qa-stock');
-  await page.getByRole('button', { name: /Отзывы \(0\)/ }).click();
+  await page.getByRole('tab', { name: /Отзывы \(0\)/ }).click();
   await expect(page.getByRole('alert')).toContainText('Не удалось загрузить отзывы.');
   reviewsFail = false;
   await page.getByRole('button', { name: 'Повторить' }).click();

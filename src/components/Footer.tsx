@@ -14,7 +14,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
 
   return (
     <footer className="bg-[#EFE7D8] text-[#4A3A0B] px-4 sm:px-6 pt-12 pb-12 sm:pb-10 border-t border-[#E3D9C8] pb-safe">
-      <div className="max-w-[960px] mx-auto">
+      <div className="max-w-6xl mx-auto">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
           {/* Brand Info */}
           <div className="space-y-3 sm:col-span-2 lg:col-span-1">

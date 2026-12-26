@@ -1,19 +1,29 @@
-import { AGE_OPTIONS, matchesCatalogVariant, type AgeBand } from '../lib/catalogOptions';
+import { AGE_OPTIONS, matchesCatalogVariant, matchesProductSearch, type AgeBand } from '../lib/catalogOptions';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, ProductCategory, FilterState, ProductColor } from '../types';
 import type { ProductCollection } from '../lib/collections';
 import { ProductCard } from '../components/ProductCard';
 import { imageAttributes } from '../lib/images';
-import { SlidersHorizontal, X, RotateCcw, Search, LayoutGrid, Square, Check } from 'lucide-react';
+import { SlidersHorizontal, X, RotateCcw, Search, LayoutGrid, Square, Check, Sparkles } from 'lucide-react';
 import { useBodyScrollLock } from '../utils/useBodyScrollLock';
 import { useFocusTrap } from '../utils/useFocusTrap';
 import { AnimatePresence, motion } from 'motion/react';
+
+function formatModelCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} модель`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} модели`;
+  return `${count} моделей`;
+}
 
 interface CatalogPageProps {
   products: Product[];
   collections: ProductCollection[];
   initialCategory?: ProductCategory | 'all';
   onCategoryChange?: (category: ProductCategory | 'all') => void;
+  initialSearchQuery?: string;
+  onSearchQueryChange?: (query: string) => void;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, color: ProductColor, size: string) => void;
   onToggleWishlist: (product: Product) => void;
@@ -26,6 +36,8 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   collections,
   initialCategory = 'all',
   onCategoryChange,
+  initialSearchQuery = '',
+  onSearchQueryChange,
   onOpenQuickView,
   onAddToCart,
   onToggleWishlist,
@@ -41,16 +53,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   useBodyScrollLock(mobileFilterOpen);
   useFocusTrap(mobileFilterOpen, filterSheetRef, () => setMobileFilterOpen(false));
 
-  // Close mobile filter sheet on Escape key
-  useEffect(() => {
-    if (!mobileFilterOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileFilterOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileFilterOpen]);
-
   const [filters, setFilters] = useState<FilterState>({
     category: initialCategory,
     subcategory: 'all',
@@ -61,13 +63,22 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     minPrice: 0,
     maxPrice: 10000,
     onlyDiscount: false,
-    searchQuery: '',
+    searchQuery: initialSearchQuery,
     sortBy: 'popular',
   });
 
   useEffect(() => {
     setFilters((current) => current.category === initialCategory ? current : { ...current, category: initialCategory });
   }, [initialCategory]);
+
+  useEffect(() => {
+    setFilters((current) => current.searchQuery === initialSearchQuery ? current : { ...current, searchQuery: initialSearchQuery });
+  }, [initialSearchQuery]);
+
+  const updateSearchQuery = (query: string) => {
+    setFilters((current) => ({ ...current, searchQuery: query }));
+    onSearchQueryChange?.(query);
+  };
 
   const changeCategory = (category: ProductCategory | 'all') => {
     setFilters((current) => ({ ...current, category }));
@@ -120,6 +131,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       sortBy: 'popular',
     });
     onCategoryChange?.('all');
+    onSearchQueryChange?.('');
   };
 
   const toggleColorFilter = (colorHex: string) => {
@@ -141,11 +153,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         if (!matchesCatalogVariant(p, filters.sizes, filters.colors, filters.ageBands)) return false;
         if (filters.onlyDiscount && !p.discount) return false;
         if (p.price < filters.minPrice || p.price > filters.maxPrice) return false;
-        if (
-          filters.searchQuery &&
-          !p.name.toLowerCase().includes(filters.searchQuery.toLowerCase()) &&
-          !p.subcategory.toLowerCase().includes(filters.searchQuery.toLowerCase())
-        ) {
+        if (!matchesProductSearch(p, filters.searchQuery)) {
           return false;
         }
         return true;
@@ -182,20 +190,33 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {collections.map((collection) => (
-              <button key={collection.id} aria-pressed={collectionId === collection.id}
-                onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
-                className="overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white text-left aria-pressed:ring-2 aria-pressed:ring-[#E2A69B]">
-                {collection.cover_url ? (
-                  <img src={collection.cover_url} {...imageAttributes(collection.cover_url)} alt="" sizes="(max-width: 640px) 48vw, 240px" loading="lazy" decoding="async" className="aspect-[3/2] w-full object-cover" />
-                ) : (
-                  <div className="aspect-[3/2] w-full bg-[#FAF6F0] border-b border-[#EFE7D8] flex flex-col items-center justify-center gap-1 text-[#C88B80]">
-                    <span className="font-serif text-sm tracking-wider uppercase text-[#4A3A0B]/70">AMINA KIDS</span>
-                  </div>
-                )}
-                <span className="block p-3 text-sm font-semibold">{collection.name}</span>
-              </button>
-            ))}
+            {collections.map((collection) => {
+              const count = products.filter((p) => p.collectionId === collection.id).length;
+              return (
+                <button key={collection.id} aria-pressed={collectionId === collection.id}
+                  onClick={() => { setCollectionId(collection.id); handleResetFilters(); }}
+                  className="group overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white text-left cursor-pointer hover:border-[#E2A69B]/80 hover:shadow-[0_10px_24px_rgba(74,58,11,0.06)] transition-all duration-200 aria-pressed:ring-2 aria-pressed:ring-[var(--rose-accent)]">
+                  {collection.cover_url ? (
+                    <img src={collection.cover_url} {...imageAttributes(collection.cover_url)} alt="" sizes="(max-width: 640px) 48vw, 240px" loading="lazy" decoding="async" className="aspect-[3/2] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                  ) : (
+                    <div className="aspect-[3/2] w-full bg-gradient-to-br from-[#FAF6F0] via-[#F6EAE4] to-[#EFE7D8] border-b border-[#EFE7D8] flex flex-col items-center justify-center gap-1.5">
+                      <span className="w-9 h-9 rounded-full bg-white/85 border border-[#E6DDD0] flex items-center justify-center text-[var(--rose-accent)] shadow-2xs">
+                        <Sparkles className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <span className="font-serif text-[11px] tracking-[0.14em] uppercase text-[#4A3A0B]/70">AMINA KIDS</span>
+                    </div>
+                  )}
+                  <span className="block p-3">
+                    <span className="block text-sm font-semibold text-[#4A3A0B] group-hover:text-[var(--rose-accent)] transition-colors truncate">
+                      {collection.name}
+                    </span>
+                    <span className="block text-[11px] text-[var(--text-muted)] mt-0.5 tabular-nums">
+                      {formatModelCount(count)}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
@@ -212,19 +233,19 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
 
         {/* Search input in catalog */}
         <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-[#7A695D] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input
             type="search"
             aria-label="Искать в каталоге"
             placeholder="Искать в каталоге..."
             value={filters.searchQuery}
-            onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
+            onChange={(e) => updateSearchQuery(e.target.value)}
             className="w-full pl-9.5 pr-9 py-2.5 bg-white border border-[#E6DDD0] rounded-full text-base sm:text-xs text-[#4A3A0B] focus:outline-none focus:border-[#E2A69B] shadow-2xs placeholder-[#7A695D]/60 min-h-[44px]"
           />
           {filters.searchQuery && (
             <button
-              onClick={() => setFilters({ ...filters, searchQuery: '' })}
-              className="absolute right-1 top-1/2 -translate-y-1/2 text-[#7A695D] hover:text-[#4A3A0B] min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
+              onClick={() => updateSearchQuery('')}
+              className="absolute right-1 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[#4A3A0B] min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
               aria-label="Очистить поиск"
             >
               <X className="w-3.5 h-3.5" />
@@ -245,7 +266,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             {activeFiltersCount > 0 && (
               <button
                 onClick={handleResetFilters}
-                className="text-[11px] text-[#E2A69B] hover:text-[#C88B80] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                className="text-[11px] text-[var(--rose-accent)] hover:text-[var(--rose-accent-hover)] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-3 h-3" />
                 Сбросить
@@ -501,7 +522,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 </AnimatePresence>
               <button
                 onClick={handleResetFilters}
-                className="text-xs text-[#E2A69B] hover:text-[#C88B80] font-bold ml-1 py-1 cursor-pointer transition-colors"
+                className="text-xs text-[var(--rose-accent)] hover:text-[var(--rose-accent-hover)] font-bold ml-1 py-1 cursor-pointer transition-colors"
               >
                 Сбросить всё
               </button>

@@ -11,6 +11,12 @@ import type { PrivacyPolicy } from '../lib/privacyPolicy';
 import { PrivacyConsent } from './PrivacyConsent';
 import { TurnstileCheck } from './TurnstileCheck';
 import { MAX_CART_QUANTITY } from '../lib/stockCheck';
+import {
+  DEFAULT_DELIVERY_CONFIG,
+  calculateDeliveryQuote,
+  primaryCityLabel,
+  type DeliveryConfig,
+} from '../lib/deliveryMath';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface QuickBuyModalProps {
@@ -24,6 +30,7 @@ interface QuickBuyModalProps {
   onSuccess: (message: string) => void;
   privacyPolicy: PrivacyPolicy | null | undefined;
   onPrivacyPolicyChanged: () => void;
+  deliveryConfig?: DeliveryConfig;
 }
 
 function toCartItem(item: NonNullable<QuickBuyModalProps['item']>): CartItem {
@@ -43,6 +50,7 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
   onSuccess,
   privacyPolicy,
   onPrivacyPolicyChanged,
+  deliveryConfig = DEFAULT_DELIVERY_CONFIG,
 }) => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -59,7 +67,14 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
   const [quote, setQuote] = useState<OrderTotals>();
   const cartItem = item ? toCartItem(item) : null;
   const subtotal = cartItem ? Math.round(cartItem.product.price * cartItem.quantity * 100) / 100 : 0;
-  const deliveryAmount = quote?.deliveryAmount ?? (subtotal >= 5000 ? 0 : 390);
+  const deliveryQuote = calculateDeliveryQuote({
+    deliveryMethod: 'courier',
+    city,
+    netSubtotal: subtotal,
+    config: deliveryConfig,
+  });
+  const activeZones = deliveryConfig.zones.filter((zone) => zone.isActive);
+  const deliveryAmount = quote?.deliveryAmount ?? deliveryQuote.fee;
   const totalPrice = quote?.totalAmount ?? Math.round((subtotal + deliveryAmount) * 100) / 100;
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -191,8 +206,12 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
             <div className="text-sm font-extrabold text-[#4A3A0B] mt-1">
               Итого: {formatOrderAmount(totalPrice)} сомони
             </div>
-            <div className="text-[11px] text-[#7A695D]">
-              Доставка по всему Таджикистану: {deliveryAmount === 0 ? 'бесплатно' : `${formatOrderAmount(deliveryAmount)} сомони`}
+            <div className="text-[11px] text-[#7A695D] tabular-nums">
+              {deliveryQuote.matchedZone
+                ? `Доставка (${deliveryQuote.matchedZone.name}): `
+                : 'Доставка по Таджикистану: '}
+              {deliveryAmount === 0 ? 'бесплатно' : `${formatOrderAmount(deliveryAmount)} сомони`}
+              {!city.trim() && deliveryAmount > 0 && ' (зависит от города)'}
             </div>
           </div>
         </div>
@@ -251,17 +270,46 @@ export const QuickBuyModal: React.FC<QuickBuyModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <label htmlFor="quick-buy-city" className="block text-xs font-semibold text-[#33261D] mb-1">Город или населённый пункт</label>
+            <div className="space-y-1.5">
+              <label htmlFor="quick-buy-city" className="block text-xs font-semibold text-[#33261D]">Город или населённый пункт</label>
+              {activeZones.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {activeZones.slice(0, 5).map((zone) => {
+                    const chipCity = primaryCityLabel(zone);
+                    const isSelected = deliveryQuote.matchedZone?.id === zone.id;
+                    return (
+                      <button
+                        key={zone.id}
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => {
+                          setCity(chipCity);
+                          setQuote(undefined);
+                        }}
+                        className={`min-h-[28px] px-2.5 py-0.5 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer tabular-nums ${
+                          isSelected
+                            ? 'bg-[#4A3A0B] text-[#F7F1E5] border-[#4A3A0B]'
+                            : 'bg-[#FAF6F0] text-[#4A3A0B] border-[#E8E0D5] hover:border-[#E2A69B]'
+                        }`}
+                      >
+                        {chipCity} · {zone.courierFee} с.
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="relative">
                 <MapPin className="w-4 h-4 text-[#7A695D] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="quick-buy-city"
                   type="text"
                   autoComplete="address-level2"
-                  placeholder="Например, Куляб"
+                  placeholder="Например, Худжанд или Душанбе"
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={(e) => {
+                    setCity(e.target.value);
+                    setQuote(undefined);
+                  }}
                   disabled={submitting}
                   className="w-full pl-9 pr-3 py-2.5 min-h-[46px] bg-[#FAF6F0] border border-[#E8E0D5] rounded-xl text-base sm:text-xs text-[#33261D] focus:outline-none focus:border-[#E2A69B] disabled:opacity-60"
                 />

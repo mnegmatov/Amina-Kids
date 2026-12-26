@@ -1,5 +1,6 @@
 import { imagesForColor, variantChoices } from '../lib/catalogOptions';
 import { imageAttributes } from '../lib/images';
+import { DEFAULT_DELIVERY_CONFIG, minDeliveryFee, type DeliveryConfig } from '../lib/deliveryMath';
 import React, { useEffect, useState, useRef } from 'react';
 import { Product, ProductColor, ProductReview } from '../types';
 import { ProductCard } from '../components/ProductCard';
@@ -23,6 +24,7 @@ interface ProductDetailPageProps {
   onSelectProduct: (product: Product) => void;
   onOpenQuickView: (product: Product) => void;
   wishlistIds: string[];
+  deliveryConfig?: DeliveryConfig;
 }
 
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
@@ -37,6 +39,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onSelectProduct,
   onOpenQuickView,
   wishlistIds,
+  deliveryConfig = DEFAULT_DELIVERY_CONFIG,
 }) => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0] || { name: 'Основной', hex: '#E2A69B' });
@@ -55,6 +58,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
   // Mobile Sticky Buy Bar trigger via IntersectionObserver
   const mainCtaRef = useRef<HTMLDivElement>(null);
+  const sizeSectionRef = useRef<HTMLDivElement>(null);
   const [showStickyBar, setShowStickyBar] = useState(false);
 
   useEffect(() => {
@@ -81,6 +85,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
   const choices = product && selectedColor ? variantChoices(product, selectedColor) : [];
   const availableStock = choices.find(({ size }) => size === selectedSize)?.stock ?? 0;
+  const hasColorStock = choices.some(({ stock }) => stock > 0);
+  const isOutOfStock = !product.inStock || !hasColorStock;
+  const needsSize = product.inStock && hasColorStock && !selectedSize;
+  const canPurchase = Boolean(selectedSize) && product.inStock && availableStock > 0 && quantity <= availableStock;
   const gallery = product && selectedColor ? imagesForColor(product, selectedColor) : [];
   const activeImage = gallery[activeImageIndex] ?? gallery[0];
 
@@ -168,7 +176,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-8 sm:space-y-12 pb-28 sm:pb-20 lg:pb-10">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-8 space-y-8 sm:space-y-12 pb-28 sm:pb-20 lg:pb-10">
       {/* Top Bar: Back Button & Breadcrumbs */}
       <div className="flex items-center gap-3 overflow-x-auto pb-1 no-scrollbar select-none">
         <button
@@ -180,20 +188,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               onNavigateToCatalog();
             }
           }}
-          className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold text-[#4A3A0B] hover:text-[#E2A69B] hover:border-[#E2A69B] bg-white px-3.5 py-1.5 rounded-full border border-[#E8E0D5] shadow-xs active:scale-95 transition-all cursor-pointer shrink-0"
+          className="min-h-[38px] inline-flex items-center gap-1.5 text-xs font-bold text-[#4A3A0B] hover:text-[var(--rose-accent)] hover:border-[#E2A69B] bg-white px-3.5 py-1.5 rounded-full border border-[#E8E0D5] shadow-xs active:scale-95 transition-all cursor-pointer shrink-0"
           aria-label="Вернуться назад"
         >
-          <ArrowLeft className="w-3.5 h-3.5 text-[#E2A69B]" />
+          <ArrowLeft className="w-3.5 h-3.5 text-[var(--rose-accent)]" />
           <span>Назад</span>
         </button>
 
-        <nav className="flex items-center gap-2 text-xs text-[#7A695D] overflow-x-auto" aria-label="Хлебные крошки">
+        <nav className="flex items-center gap-2 text-xs text-[var(--text-muted)] overflow-x-auto" aria-label="Хлебные крошки">
           <button onClick={onNavigateToCatalog} className="hover:text-[#4A3A0B] transition-colors cursor-pointer shrink-0">
             Каталог
           </button>
-          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#7A695D]/60" />
+          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]/60" />
           <span className="shrink-0">{CATEGORIES_INFO.find((c) => c.id === product.category)?.title ?? product.category}</span>
-          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#7A695D]/60" />
+          <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]/60" />
           <span className="text-[#4A3A0B] font-semibold truncate max-w-[200px] sm:max-w-none">{product.name}</span>
         </nav>
       </div>
@@ -219,10 +227,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               fetchPriority="high"
               decoding="async"
             />
-            ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[#7A695D]">Фото этого цвета пока нет</p>}
+            ) : <p className="grid h-full place-items-center px-6 text-center text-sm text-[var(--text-muted)]">Фото этого цвета пока нет</p>}
 
             {isCatalogIllustration(activeImage ?? '') && (
-              <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1 text-xs text-[#615145]">
+              <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-3 py-1 text-xs text-[var(--text-muted)]">
                 Иллюстрация товара
               </span>
             )}
@@ -230,7 +238,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             {/* Badges */}
             <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5 z-10 pointer-events-none">
               {product.discount && (
-                <span className="bg-[#E2A69B] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1 rounded-full shadow-sm">
+                <span className="bg-[var(--rose-accent)] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1 rounded-full shadow-sm tabular-nums">
                   -{product.discount}% СКИДКА
                 </span>
               )}
@@ -246,8 +254,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               onClick={() => onToggleWishlist(product)}
               className={`absolute top-3 right-3 sm:top-4 sm:right-4 w-10 h-10 rounded-full flex items-center justify-center transition-all z-10 cursor-pointer shadow-sm ${
                 isWishlisted
-                  ? 'bg-[#E2A69B] text-white'
-                  : 'bg-white/90 backdrop-blur-sm text-[#7A695D] hover:text-[#4A3A0B]'
+                  ? 'bg-[var(--rose-accent)] text-white'
+                  : 'bg-white/90 backdrop-blur-sm text-[var(--text-muted)] hover:text-[#4A3A0B]'
               }`}
               aria-label={isWishlisted ? 'Удалить из избранного' : 'Добавить в избранное'}
             >
@@ -304,7 +312,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
           {/* Thumbnails Strip */}
           {gallery.length > 1 && (
-            <div className="flex gap-2.5 overflow-x-auto pb-1.5 scrollbar-none">
+            <div className="flex gap-2.5 overflow-x-auto pb-1.5 no-scrollbar">
               {gallery.map((img, idx) => (
                 <button
                   key={idx}
@@ -326,8 +334,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         {/* Purchase Column */}
         <div className="space-y-6">
           <div>
-            <div className="flex items-center justify-between text-xs text-[#7A695D] mb-1.5">
-              <span className="font-bold text-[#E2A69B] uppercase tracking-wider text-[11px]">
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)] mb-1.5">
+              <span className="font-bold text-[var(--rose-accent)] uppercase tracking-wider text-[11px]">
                 {product.subcategory}
               </span>
               <ProductRating rating={product.rating} count={product.reviewsCount} />
@@ -336,31 +344,31 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#4A3A0B] leading-tight">
               {product.name}
             </h1>
-            <p className="text-xs text-[#7A695D] mt-1">Артикул: <span className="font-mono">{product.id}</span></p>
+            <p className="text-xs text-[var(--text-muted)] mt-1">Артикул: <span className="font-mono">{product.id}</span></p>
           </div>
 
           {/* Price & Stock Card */}
-          <div className="flex items-baseline justify-between gap-3 p-4 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5]">
-            <div className="flex items-baseline gap-3">
-              <span className="text-2xl sm:text-3xl font-extrabold text-[#4A3A0B]">
+          <div className="flex items-baseline justify-between gap-3 flex-wrap p-4 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5]">
+            <div className="flex items-baseline gap-3 flex-wrap">
+              <span className="text-2xl sm:text-3xl font-extrabold text-[#4A3A0B] tabular-nums">
                 {formatPrice(product.price)} сомони
               </span>
               {product.oldPrice && (
-                <span className="text-xs sm:text-sm text-[#7A695D] line-through">
+                <span className="text-xs sm:text-sm text-[var(--text-muted)] line-through tabular-nums">
                   {formatPrice(product.oldPrice)} сомони
                 </span>
               )}
             </div>
-            <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${availableStock > 0 && product.inStock ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-[#A14D46] bg-[#FCE9E7] border-[#E8D1CD]'}`}>
-              <span className={`w-2 h-2 rounded-full ${availableStock > 0 && product.inStock ? 'bg-emerald-500' : 'bg-[#A14D46]'}`} />
-              {availableStock > 0 && product.inStock ? 'В наличии' : 'Нет в наличии'}
+            <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border shrink-0 ${product.inStock && (selectedSize ? availableStock > 0 : hasColorStock) ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-[var(--rose-accent)] bg-[#FCE9E7] border-[#E8D1CD]'}`}>
+              <span className={`w-2 h-2 rounded-full ${product.inStock && (selectedSize ? availableStock > 0 : hasColorStock) ? 'bg-emerald-500' : 'bg-[var(--rose-accent)]'}`} />
+              {product.inStock && (selectedSize ? availableStock > 0 : hasColorStock) ? 'В наличии' : 'Нет в наличии'}
             </span>
           </div>
 
           {/* Color Selection */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-semibold text-[#4A3A0B]">
-              <span>Цвет: <strong className="text-[#E2A69B] font-bold">{selectedColor.name}</strong></span>
+              <span>Цвет: <strong className="text-[var(--rose-accent)] font-bold">{selectedColor.name}</strong></span>
             </div>
             <div className="flex flex-wrap gap-2">
               {product.colors.map((c) => {
@@ -372,7 +380,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     className={`min-h-[44px] flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer disabled:opacity-40 ${
                       isSelected
                         ? 'border-[#4A3A0B] bg-white text-[#4A3A0B] shadow-sm ring-1 ring-[#4A3A0B]'
-                        : 'border-[#E8E0D5] bg-[#FAF6F0] text-[#7A695D] hover:border-[#E2A69B]'
+                        : 'border-[#E8E0D5] bg-[#FAF6F0] text-[var(--text-muted)] hover:border-[#E2A69B]'
                     }`}
                   >
                     <span
@@ -388,13 +396,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
 
           {/* Size Selection */}
-          <div className="space-y-2">
+          <div ref={sizeSectionRef} className="space-y-2 scroll-mt-24">
             <div className="flex items-center justify-between text-xs font-semibold text-[#4A3A0B]">
               <span>Размер</span>
               <button
                 type="button"
                 onClick={onOpenSizeChart}
-                className="text-[11px] font-semibold text-[#A14D46] underline underline-offset-2 cursor-pointer"
+                className="text-[11px] font-semibold text-[var(--rose-accent)] hover:text-[var(--rose-accent-hover)] underline underline-offset-2 cursor-pointer"
               >
                 Таблица размеров
               </button>
@@ -408,7 +416,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     disabled={stock === 0}
                     aria-pressed={selectedSize === s}
                     onClick={() => { setSelectedSize(s); setQuantity(1); }}
-                    className={`min-w-[48px] min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 ${
+                    className={`min-w-[48px] min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:line-through disabled:cursor-not-allowed ${
                       isSelected
                         ? 'bg-[#4A3A0B] text-white shadow-sm'
                         : 'bg-[#FAF6F0] text-[#4A3A0B] border border-[#E8E0D5] hover:border-[#E2A69B]'
@@ -422,12 +430,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
 
           {/* Quantity */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center flex-wrap gap-3 sm:gap-4">
             <span className="text-xs font-bold text-[#4A3A0B]">Количество:</span>
             <div className="flex items-center border border-[#E8E0D5] rounded-xl bg-[#FAF6F0] overflow-hidden">
               <button
+                disabled={quantity <= 1 || !canPurchase}
                 onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[#7A695D] hover:text-[#4A3A0B] active:bg-[#F0EBE1] cursor-pointer transition-colors"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[var(--text-muted)] hover:text-[#4A3A0B] active:bg-[#F0EBE1] cursor-pointer transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
                 aria-label="Уменьшить количество"
               >
                 -
@@ -440,33 +449,48 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: -6, opacity: 0 }}
                     transition={{ duration: 0.15 }}
-                    className="inline-block text-sm font-extrabold text-[#4A3A0B]"
+                    className="inline-block text-sm font-extrabold text-[#4A3A0B] tabular-nums"
                   >
                     {quantity}
                   </motion.span>
                 </AnimatePresence>
               </div>
               <button
-                disabled={quantity >= availableStock || quantity >= 100}
+                disabled={quantity >= availableStock || quantity >= 100 || !canPurchase}
                 onClick={() => setQuantity(Math.min(100, availableStock, quantity + 1))}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[#7A695D] hover:text-[#4A3A0B] active:bg-[#F0EBE1] cursor-pointer transition-colors"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-sm font-bold text-[var(--text-muted)] hover:text-[#4A3A0B] active:bg-[#F0EBE1] cursor-pointer transition-colors disabled:opacity-35 disabled:cursor-not-allowed"
                 aria-label="Увеличить количество"
               >
                 +
               </button>
             </div>
+            {selectedSize && availableStock > 0 && availableStock <= 3 && (
+              <span className="text-xs font-semibold text-amber-700 tabular-nums">
+                Осталось: {availableStock} шт.
+              </span>
+            )}
           </div>
 
           {/* Main CTA Buttons Block */}
           <div ref={mainCtaRef} className="space-y-3 pt-4 border-t border-[#E8E0D5]">
+            {needsSize && (
+              <p className="text-xs font-medium text-[var(--rose-accent)]">
+                Выберите размер, чтобы добавить товар в корзину
+              </p>
+            )}
+            {isOutOfStock && (
+              <p className="text-xs font-medium text-[var(--text-muted)]">
+                В выбранном цвете товар временно отсутствует
+              </p>
+            )}
             <div className="flex gap-3">
               <button
-                disabled={!availableStock || quantity > availableStock}
+                disabled={!canPurchase}
                 onClick={handleAddToCart}
-                className={`flex-1 min-h-[48px] py-3.5 px-6 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer ${
+                className={`flex-1 min-h-[48px] py-3.5 px-6 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[var(--rose-accent)] ${
                   added
                     ? 'bg-emerald-600 text-white'
-                    : 'bg-[#E2A69B] text-white hover:bg-[#C88B80] active:scale-[0.99]'
+                    : 'bg-[var(--rose-accent)] text-white hover:bg-[var(--rose-accent-hover)] active:scale-[0.99]'
                 }`}
               >
                 {added ? (
@@ -486,8 +510,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 onClick={() => onToggleWishlist(product)}
                 className={`min-w-[48px] min-h-[48px] p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-center ${
                   isWishlisted
-                    ? 'bg-[#E2A69B] border-[#E2A69B] text-white'
-                    : 'border-[#E8E0D5] bg-white text-[#7A695D] hover:text-[#E2A69B] hover:border-[#E2A69B]'
+                    ? 'bg-[var(--rose-accent)] border-[var(--rose-accent)] text-white'
+                    : 'border-[#E8E0D5] bg-white text-[var(--text-muted)] hover:text-[var(--rose-accent)] hover:border-[#E2A69B]'
                 }`}
                 title="В избранное"
                 aria-label="В избранное"
@@ -497,9 +521,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </div>
 
             <button
-              disabled={!availableStock || quantity > availableStock}
+              disabled={!canPurchase}
               onClick={() => onOpenQuickBuy(product, selectedColor, selectedSize, quantity)}
-              className="w-full min-h-[46px] py-3 bg-[#4A3A0B] text-white text-xs font-bold rounded-2xl hover:bg-[#2C2008] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+              className="w-full min-h-[46px] py-3 bg-[#4A3A0B] text-white text-xs font-bold rounded-2xl hover:bg-[#2C2008] transition-colors cursor-pointer flex items-center justify-center gap-2 shadow-sm disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#4A3A0B]"
             >
               <Zap className="w-4 h-4 text-[#E2A69B]" />
               <span>Быстрая покупка в 1 клик</span>
@@ -529,7 +553,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
       {/* Details Tabs */}
       <div className="bg-white rounded-3xl border border-[#E8E0D5] p-5 sm:p-8 shadow-sm">
-        <div className="flex bg-[#FAF6F0] p-1.5 rounded-2xl border border-[#E8E0D5] gap-1 overflow-x-auto scrollbar-none mb-6">
+        <div
+          role="tablist"
+          aria-label="Информация о товаре"
+          className="flex bg-[#FAF6F0] p-1.5 rounded-2xl border border-[#E8E0D5] gap-1 overflow-x-auto no-scrollbar mb-6"
+        >
           {[
             { id: 'desc', label: 'Описание' },
             { id: 'composition', label: 'Состав и уход' },
@@ -538,11 +566,14 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           ].map((tab) => (
             <button
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`py-2 px-3.5 sm:px-4 text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer ${
+              className={`min-h-[40px] py-2 px-3.5 sm:px-4 text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-white text-[#4A3A0B] shadow-xs'
-                  : 'text-[#7A695D] hover:text-[#4A3A0B]'
+                  : 'text-[var(--text-muted)] hover:text-[#4A3A0B]'
               }`}
             >
               {tab.label}
@@ -550,11 +581,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           ))}
         </div>
 
-        <div className="text-xs text-[#4A3A0B] leading-relaxed">
+        <div role="tabpanel" className="text-xs text-[#4A3A0B] leading-relaxed">
           {activeTab === 'desc' && (
             <div key="desc" className="space-y-4 max-w-2xl animate-fade-in">
               <p className="text-xs sm:text-sm text-[#4A3A0B] leading-relaxed">{product.description}</p>
-              <p className="text-xs text-[#7A695D]">
+              <p className="text-xs text-[var(--text-muted)]">
                 В карточке товара указаны состав изделия и рекомендации по уходу.
               </p>
             </div>
@@ -564,19 +595,24 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             <div key="composition" className="space-y-3 max-w-xl animate-fade-in">
               <div>
                 <strong className="block text-[#4A3A0B] mb-1 font-bold">Материал:</strong>
-                <p className="text-[#7A695D]">{product.composition}</p>
+                <p className="text-[var(--text-muted)]">{product.composition}</p>
               </div>
               <div className="pt-2 border-t border-[#E8E0D5]">
                 <strong className="block text-[#4A3A0B] mb-1 font-bold">Рекомендации по уходу:</strong>
-                <p className="text-[#7A695D]">{product.care}</p>
+                <p className="text-[var(--text-muted)]">{product.care}</p>
               </div>
             </div>
           )}
 
           {activeTab === 'shipping' && (
             <div key="shipping" className="space-y-2.5 max-w-xl animate-fade-in text-[#4A3A0B]">
-              <p>• Доставка до пункта выдачи или курьером от 1 дня</p>
-              <p>• Бесплатная доставка при заказе от 5 000 сомони</p>
+              <p>• Курьером или в пункт выдачи от {formatPrice(minDeliveryFee(deliveryConfig, 'pickup'))} сомони (зависит от города)</p>
+              {deliveryConfig.settings.freeShippingEnabled && deliveryConfig.settings.freeShippingThreshold > 0 && (
+                <p>• Бесплатная доставка при заказе от {formatPrice(deliveryConfig.settings.freeShippingThreshold)} сомони</p>
+              )}
+              {deliveryConfig.settings.showroomEnabled && (
+                <p>• Бесплатный самовывоз в магазине ({deliveryConfig.settings.showroomCity})</p>
+              )}
               <p>• Примерка перед покупкой в пунктах выдачи</p>
               <p>• Возврат не подошедших товаров в течение 14 дней</p>
             </div>
@@ -600,7 +636,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     ))}
                   </div>
                 ) : reviewsError ? (
-                  <div role="alert" className="flex flex-wrap items-center gap-2 text-[#A14D46]">
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-[var(--rose-accent)]">
                     <span>{reviewsError}</span>
                     <button
                       type="button"
@@ -611,7 +647,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     </button>
                   </div>
                 ) : reviewsList.length === 0 ? (
-                  <p className="text-[#7A695D]">Отзывов пока нет. Будьте первым!</p>
+                  <p className="text-[var(--text-muted)]">Отзывов пока нет. Будьте первым!</p>
                 ) : (
                   reviewsList.map((rev) => (
                     <div key={rev.id} className="p-4 bg-[#FAF6F0] rounded-2xl border border-[#E8E0D5] space-y-2">
@@ -619,9 +655,9 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                         <span className="font-bold text-[#4A3A0B]">{rev.author}
                           {rev.verified && <span className="ml-2 text-xs font-medium text-emerald-800">Проверенная покупка</span>}
                         </span>
-                        <span className="text-[10px] text-[#7A695D]">{rev.date}</span>
+                        <span className="text-[10px] text-[var(--text-muted)]">{rev.date}</span>
                       </div>
-                      <div className="flex items-center gap-1 text-[#E2A69B]">
+                      <div className="flex items-center gap-1 text-[var(--rose-accent)]">
                         {[...Array(rev.rating)].map((_, i) => (
                           <Star key={i} className="w-3.5 h-3.5 fill-current" />
                         ))}
@@ -632,7 +668,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 )}
               </div>
 
-              <p className="text-sm text-[#7A695D]">Оставить отзыв можно по персональной ссылке после получения заказа.</p>
+              <p className="text-sm text-[var(--text-muted)]">Оставить отзыв можно по персональной ссылке после получения заказа.</p>
             </div>
           )}
         </div>
@@ -681,36 +717,49 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 />
                 <div className="min-w-0">
                   <h4 className="text-xs font-bold text-[#4A3A0B] truncate leading-tight">{product.name}</h4>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#7A695D] mt-0.5">
-                    <span className="font-extrabold text-[#4A3A0B]">{formatPrice(product.price)} с.</span>
+                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] mt-0.5">
+                    <span className="font-extrabold text-[#4A3A0B] tabular-nums">{formatPrice(product.price)} с.</span>
                     <span>•</span>
-                    <span>{selectedSize}</span>
+                    <span className="truncate">
+                      {selectedSize ? selectedSize : needsSize ? 'Размер не выбран' : 'Нет в наличии'}
+                    </span>
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  disabled={!availableStock || quantity > availableStock}
-                onClick={handleAddToCart}
-                  className={`min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer ${
-                    added
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-[#E2A69B] text-white hover:bg-[#C88B80]'
-                  }`}
-                >
-                  {added ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>В корзине</span>
-                    </>
-                  ) : (
-                    <>
-                      <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>В корзину</span>
-                    </>
-                  )}
-                </button>
+                {needsSize ? (
+                  <button
+                    type="button"
+                    onClick={() => sizeSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                    className="min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer bg-[#4A3A0B] text-white hover:bg-[#2C2008]"
+                  >
+                    <span>Выбрать размер</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!canPurchase}
+                    onClick={handleAddToCart}
+                    className={`min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                      added
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[var(--rose-accent)] text-white hover:bg-[var(--rose-accent-hover)]'
+                    }`}
+                  >
+                    {added ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>В корзине</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>В корзину</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </motion.div>

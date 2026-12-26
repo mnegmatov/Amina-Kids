@@ -31,7 +31,7 @@ import {
 import { fetchProductCollections, type ProductCollection } from '../../lib/collections';
 import { AdminCollections } from './AdminCollections';
 import { AdminProductForm, hasProductDraft } from './AdminProductForm';
-import { collectProductPhotoUrls, deleteUnusedProductImages } from './productImages';
+import { collectProductPhotoUrls, deleteUnusedProductImages, getPrimaryProductImage } from './productImages';
 import { QuickStock } from './QuickStock';
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -69,6 +69,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [quickStock, setQuickStock] = useState<AdminProductListItem | null>(null);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, true>>({});
 
   const loadCollections = useCallback(async () => setCollections(await fetchProductCollections()), []);
 
@@ -335,16 +336,20 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                 <div className="md:hidden space-y-3.5">
                   {filtered.map((p) => {
                     const collectionName = collections.find((c) => c.id === p.collection_id)?.name;
+                    const thumbUrl = failedThumbIds[p.id] ? null : getPrimaryProductImage(p);
                     return (
                       <div
                         key={p.id}
                         className="bg-white rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] p-4 space-y-3"
                       >
                         <div className="flex items-start gap-3">
-                          {p.images[0] ? (
+                          {thumbUrl ? (
                             <img
-                              src={p.images[0]}
+                              src={thumbUrl}
                               alt={p.name}
+                              onError={() =>
+                                setFailedThumbIds((prev) => (prev[p.id] ? prev : { ...prev, [p.id]: true }))
+                              }
                               className="w-16 h-16 rounded-2xl object-cover bg-[#FAF6F0] border border-[#EBE3D6] shrink-0"
                               loading="lazy"
                             />
@@ -466,16 +471,16 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                 </div>
 
                 {/* Desktop Table View (>= md) */}
-                <div className="hidden md:block bg-white rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] overflow-hidden overflow-x-auto">
-                  <table className="w-full text-left border-collapse min-w-[880px]">
+                <div className="hidden md:block bg-white rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-[#E6DDD0] bg-[#FAF6F0]">
-                        <th className="px-5 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Товар</th>
-                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Категория и витрина</th>
-                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Цена</th>
-                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Остаток</th>
-                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Статус</th>
-                        <th className="px-5 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider text-right">
+                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Товар</th>
+                        <th className="px-3 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Категория и витрина</th>
+                        <th className="px-3 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider whitespace-nowrap">Цена</th>
+                        <th className="px-3 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider whitespace-nowrap">Остаток</th>
+                        <th className="px-3 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider">Статус</th>
+                        <th className="px-4 py-3.5 text-[10px] font-bold text-[#7A695D] uppercase tracking-wider text-right whitespace-nowrap">
                           Действия
                         </th>
                       </tr>
@@ -483,15 +488,20 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                     <tbody className="divide-y divide-[#F3ECE0]">
                       {filtered.map((p) => {
                         const collectionName = collections.find((c) => c.id === p.collection_id)?.name;
+                        const thumbUrl = failedThumbIds[p.id] ? null : getPrimaryProductImage(p);
                         return (
                           <tr key={p.id} className="hover:bg-[#FAF6F0]/50 transition-colors">
-                            <td className="px-5 py-3.5">
-                              <div className="flex items-center gap-3">
-                                {p.images[0] ? (
+                            <td className="px-4 py-3.5">
+                              <div className="flex items-center gap-3 min-w-0">
+                                {thumbUrl ? (
                                   <img
-                                    src={p.images[0]}
+                                    src={thumbUrl}
                                     alt={p.name}
+                                    onError={() =>
+                                      setFailedThumbIds((prev) => (prev[p.id] ? prev : { ...prev, [p.id]: true }))
+                                    }
                                     className="w-12 h-14 rounded-xl object-cover bg-[#FAF6F0] border border-[#EBE3D6] shrink-0"
+                                    loading="lazy"
                                   />
                                 ) : (
                                   <div className="w-12 h-14 rounded-xl bg-[#F8EBE8] text-[#C88B80] flex items-center justify-center shrink-0">
@@ -499,35 +509,35 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                   </div>
                                 )}
                                 <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-[#4A3A0B] truncate max-w-[230px]">{p.name}</p>
-                                  <p className="text-[11px] text-[#7A695D] font-mono truncate max-w-[200px]">{p.id}</p>
+                                  <p className="text-sm font-semibold text-[#4A3A0B] truncate max-w-[180px] xl:max-w-[230px]">{p.name}</p>
+                                  <p className="text-[11px] text-[#7A695D] font-mono truncate max-w-[160px] xl:max-w-[200px]">{p.id}</p>
                                 </div>
                               </div>
                             </td>
-                            <td className="px-4 py-3.5 text-xs text-[#4A3A0B]">
-                              <div className="font-medium">
+                            <td className="px-3 py-3.5 text-xs text-[#4A3A0B]">
+                              <div className="font-medium leading-snug">
                                 {CATEGORY_LABELS[p.category_id] ?? p.category_id}
                                 {p.subcategory ? ` · ${p.subcategory}` : ''}
                               </div>
                               <div className="flex flex-wrap gap-1 mt-1">
                                 {p.show_on_home !== false && (
-                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] text-[#7A695D]">
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] text-[#7A695D] whitespace-nowrap">
                                     Главная
                                   </span>
                                 )}
                                 {p.show_in_catalog !== false && (
-                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] text-[#7A695D]">
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#EFE7D8] text-[#7A695D] whitespace-nowrap">
                                     Каталог
                                   </span>
                                 )}
                                 {collectionName && (
-                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A] font-medium">
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A] font-medium whitespace-nowrap">
                                     {collectionName}
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5 text-xs">
+                            <td className="px-3 py-3.5 text-xs whitespace-nowrap">
                               <span className="font-bold text-[#4A3A0B] tabular-nums">{formatPrice(p.price)} с.</span>
                               {p.old_price != null && (
                                 <div className="text-[11px] text-[#7A695D] line-through tabular-nums">
@@ -535,7 +545,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                 </div>
                               )}
                             </td>
-                            <td className="px-4 py-3.5 text-xs text-[#4A3A0B]">
+                            <td className="px-3 py-3.5 text-xs text-[#4A3A0B] whitespace-nowrap">
                               <div className="tabular-nums">{p.variantCount} вар. · {p.totalStock} шт.</div>
                               <div
                                 className={`text-[11px] font-semibold mt-0.5 ${
@@ -553,20 +563,20 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                     : 'В наличии'}
                               </div>
                             </td>
-                            <td className="px-4 py-3.5">
-                              <div className="flex flex-wrap gap-1">
+                            <td className="px-3 py-3.5">
+                              <div className="flex flex-col items-start gap-1">
                                 {p.is_new && (
-                                  <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A]">
+                                  <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#F8EBE8] text-[#B7766A] whitespace-nowrap">
                                     Новинка
                                   </span>
                                 )}
                                 {p.is_hit && (
-                                  <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF3D8] text-[#8B6508]">
+                                  <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF3D8] text-[#8B6508] whitespace-nowrap">
                                     Хит
                                   </span>
                                 )}
                                 <span
-                                  className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full ${
+                                  className={`text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                                     p.archived_at
                                       ? 'bg-[#EFE7D8] text-[#7A695D]'
                                       : p.in_stock
@@ -578,11 +588,11 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                 </span>
                               </div>
                             </td>
-                            <td className="px-5 py-3.5">
+                            <td className="px-4 py-3.5 whitespace-nowrap">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button
                                   type="button"
-                                  className="min-h-[38px] px-3 rounded-full bg-[#FAF6F0] hover:bg-[#EFE7D8] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  className="min-h-[36px] px-2.5 rounded-full bg-[#FAF6F0] hover:bg-[#EFE7D8] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] inline-flex items-center gap-1 cursor-pointer transition-colors"
                                   onClick={() => setQuickStock(p)}
                                 >
                                   <SlidersHorizontal className="w-3 h-3 text-[#7A695D]" />
@@ -591,7 +601,7 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                 <button
                                   onClick={() => openEdit(p)}
                                   disabled={editLoadingId === p.id}
-                                  className="min-h-[38px] px-3 rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-[#4A3A0B] transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center"
+                                  className="min-h-[36px] min-w-[36px] rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-[#4A3A0B] transition-colors disabled:opacity-50 cursor-pointer inline-flex items-center justify-center"
                                   title={hasProductDraft(adminId, p.id) ? 'Открыть черновик' : 'Редактировать'}
                                   aria-label={hasProductDraft(adminId, p.id) ? 'Открыть черновик' : 'Редактировать'}
                                 >
@@ -601,17 +611,18 @@ export const AdminProductsPage: React.FC<AdminProductsPageProps> = ({ user }) =>
                                   type="button"
                                   disabled={archivingId !== null || deleting}
                                   onClick={() => void toggleArchive(p)}
-                                  className="min-h-[38px] px-3 rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-xs font-semibold text-[#4A3A0B] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  title={p.archived_at ? 'Восстановить' : 'Архивировать'}
+                                  aria-label={p.archived_at ? 'Восстановить' : 'Архивировать'}
+                                  className="min-h-[36px] min-w-[36px] rounded-full bg-white hover:bg-[#FAF6F0] border border-[#E6DDD0] text-[#4A3A0B] disabled:opacity-50 inline-flex items-center justify-center cursor-pointer transition-colors"
                                 >
-                                  {p.archived_at ? <RotateCcw className="w-3 h-3" /> : <Archive className="w-3 h-3 text-[#7A695D]" />}
-                                  <span>{p.archived_at ? 'Восстановить' : 'Архивировать'}</span>
+                                  {p.archived_at ? <RotateCcw className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5 text-[#7A695D]" />}
                                 </button>
                                 <button
                                   onClick={() => {
                                     setDeleteError('');
                                     setPendingDeleteId(p.id);
                                   }}
-                                  className="min-h-[38px] min-w-[38px] text-[#7A695D] hover:text-[#A14D46] hover:bg-[#FCE9E7] rounded-full transition-colors cursor-pointer inline-flex items-center justify-center"
+                                  className="min-h-[36px] min-w-[36px] text-[#7A695D] hover:text-[#A14D46] hover:bg-[#FCE9E7] rounded-full transition-colors cursor-pointer inline-flex items-center justify-center"
                                   title="Удалить"
                                   aria-label="Удалить"
                                 >

@@ -1,7 +1,7 @@
 import type { ProductCollection } from '../lib/collections';
 import type { ShopLook } from '../lib/shopLooks';
 import { LEGACY_AGES, ageBandsOverlap, productAgeBands } from '../lib/catalogOptions';
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Product, ProductCategory, ProductColor } from '../types';
 import { CATEGORIES_INFO } from '../data/products';
@@ -55,20 +55,61 @@ const BRAND_STANDARDS = [
 
 function CollectionCarousel({ title, children }: React.PropsWithChildren<{ title: string }>) {
   const track = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollState = useCallback(() => {
+    const el = track.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  useEffect(() => {
+    updateScrollState();
+    const el = track.current;
+    if (!el) return;
+    el.addEventListener('scroll', updateScrollState, { passive: true });
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateScrollState) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', updateScrollState);
+    return () => {
+      el.removeEventListener('scroll', updateScrollState);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, [updateScrollState, children]);
+
   const scroll = (direction: number) => track.current?.scrollBy({
     left: direction * track.current.clientWidth * 0.75,
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
   });
   return (
-    <section aria-label={title} className="mx-auto mt-10 max-w-[960px] px-4 sm:px-6">
+    <section aria-label={title} className="mx-auto mt-10 max-w-6xl px-4 sm:px-6">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="font-serif text-2xl">{title}</h2>
+        <h2 className="font-serif text-2xl text-[#4A3A0B]">{title}</h2>
         <div className="flex gap-2">
-          <button type="button" onClick={() => scroll(-1)} aria-label="Предыдущие товары" className="min-h-11 min-w-11 rounded-full border border-[#E6DDD0] bg-white"><ChevronLeft className="mx-auto size-5" /></button>
-          <button type="button" onClick={() => scroll(1)} aria-label="Следующие товары" className="min-h-11 min-w-11 rounded-full border border-[#E6DDD0] bg-white"><ChevronRight className="mx-auto size-5" /></button>
+          <button
+            type="button"
+            disabled={!canScrollLeft}
+            onClick={() => scroll(-1)}
+            aria-label="Предыдущие товары"
+            className="min-h-11 min-w-11 rounded-full border border-[#E6DDD0] bg-white text-[#4A3A0B] hover:border-[#4A3A0B] hover:bg-[#FAF6F0] active:scale-95 transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:border-[#E6DDD0] disabled:hover:bg-white"
+          >
+            <ChevronLeft className="mx-auto size-5" />
+          </button>
+          <button
+            type="button"
+            disabled={!canScrollRight}
+            onClick={() => scroll(1)}
+            aria-label="Следующие товары"
+            className="min-h-11 min-w-11 rounded-full border border-[#E6DDD0] bg-white text-[#4A3A0B] hover:border-[#4A3A0B] hover:bg-[#FAF6F0] active:scale-95 transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:border-[#E6DDD0] disabled:hover:bg-white"
+          >
+            <ChevronRight className="mx-auto size-5" />
+          </button>
         </div>
       </div>
-      <div ref={track} data-no-pull-refresh className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2">{children}</div>
+      <div ref={track} data-no-pull-refresh className="flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain pb-2 no-scrollbar">{children}</div>
     </section>
   );
 }
@@ -103,7 +144,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       />
 
       {/* 2. Tactile Age & Height Capsule Selector + 4-Card Showcase */}
-      <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-7 sm:mt-9">
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-7 sm:mt-9">
         <h2 className="sr-only">Популярные модели AMINA KIDS</h2>
         <div className="flex justify-center mb-6 sm:mb-7">
           <div
@@ -120,7 +161,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setSelectedAge(tab.id)}
-                  className={`relative min-h-[38px] px-4 sm:px-5 py-1.5 rounded-full text-xs font-medium transition-colors duration-200 cursor-pointer shrink-0 active:scale-[0.97] ${
+                  className={`relative min-h-[38px] px-3 min-[380px]:px-4 sm:px-5 py-1.5 rounded-full text-[11px] min-[380px]:text-xs font-medium transition-colors duration-200 cursor-pointer shrink-0 active:scale-[0.97] ${
                     isActive ? 'text-[#F7F1E5]' : 'text-[#4A3A0B]/80 hover:text-[#4A3A0B]'
                   }`}
                 >
@@ -199,10 +240,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       })}
 
       {/* 3. Editorial Categories */}
-      <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-14 sm:mt-20">
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-14 sm:mt-20">
         <div className="flex items-end justify-between mb-5 sm:mb-7 gap-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C88B80]">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--rose-accent)]">
               Коллекции
             </p>
             <h2 className="text-2xl sm:text-3xl font-serif font-normal text-[#4A3A0B] mt-0.5">
@@ -212,7 +253,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <button
             type="button"
             onClick={() => onNavigateToCatalog()}
-            className="text-xs font-medium text-[#7A695D] hover:text-[#4A3A0B] flex items-center gap-1 group cursor-pointer transition-colors"
+            className="text-xs font-medium text-[var(--text-muted)] hover:text-[#4A3A0B] flex items-center gap-1 group cursor-pointer transition-colors"
           >
             <span>Все категории</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
@@ -250,7 +291,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 4. Calm Boutique Standards */}
-      <section className="max-w-[960px] mx-auto px-4 sm:px-6 mt-14 sm:mt-20">
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-14 sm:mt-20">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
           {BRAND_STANDARDS.map((item) => {
             const Icon = item.icon;
@@ -259,11 +300,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={item.title}
                 className="bg-white p-5 rounded-[22px] border border-[#EBE3D6] shadow-[0_2px_10px_rgba(74,58,11,0.025)] space-y-2.5"
               >
-                <div className="w-10 h-10 rounded-full bg-[#F8EBE8] flex items-center justify-center text-[#C88B80]">
+                <div className="w-10 h-10 rounded-full bg-[#F8EBE8] flex items-center justify-center text-[var(--rose-accent)]">
                   <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
                 </div>
                 <h3 className="font-semibold text-[13px] text-[#4A3A0B]">{item.title}</h3>
-                <p className="text-xs text-[#7A695D] leading-relaxed">{item.description}</p>
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed">{item.description}</p>
               </div>
             );
           })}

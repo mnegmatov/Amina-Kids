@@ -76,6 +76,43 @@ export async function deleteUnusedProductImage(publicUrl: string | null | undefi
   return !removeError;
 }
 
+/** Resolves the primary thumbnail URL for an admin product (matching storefront priority). */
+export function getPrimaryProductImage(product: {
+  images?: unknown;
+  catalog_details?: {
+    defaultColor?: string | null;
+    galleries?: { color?: string | null; images?: unknown }[] | null;
+  } | null;
+} | null | undefined): string | null {
+  if (!product) return null;
+  const galleries = Array.isArray(product.catalog_details?.galleries)
+    ? product.catalog_details.galleries
+    : [];
+  const defaultColor = product.catalog_details?.defaultColor?.trim();
+
+  if (defaultColor) {
+    const defaultGallery = galleries.find((g) => g?.color?.trim() === defaultColor);
+    const firstDefault = Array.isArray(defaultGallery?.images)
+      ? defaultGallery.images.find((url): url is string => typeof url === 'string' && url.trim().length > 0)
+      : undefined;
+    if (firstDefault) return firstDefault.trim();
+  }
+
+  for (const gallery of galleries) {
+    const firstGalleryImg = Array.isArray(gallery?.images)
+      ? gallery.images.find((url): url is string => typeof url === 'string' && url.trim().length > 0)
+      : undefined;
+    if (firstGalleryImg) return firstGalleryImg.trim();
+  }
+
+  if (Array.isArray(product.images)) {
+    const firstCommon = product.images.find((url): url is string => typeof url === 'string' && url.trim().length > 0);
+    if (firstCommon) return firstCommon.trim();
+  }
+
+  return null;
+}
+
 /** Collects every photo URL stored on an admin product (common + color galleries). */
 export function collectProductPhotoUrls(product: {
   images?: unknown;

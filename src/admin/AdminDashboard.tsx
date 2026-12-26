@@ -13,11 +13,13 @@ import {
   Check,
   ImageOff,
   Sparkles,
+  Truck,
 } from 'lucide-react';
 import { navigate } from './navigation';
 import { formatOrderAmount } from '../utils/format';
 import { describeAdminError } from '../lib/adminErrors';
 import { AdminStockSummary, fetchAdminStockSummary } from './products/adminProducts';
+import { getPrimaryProductImage } from './products/productImages';
 import { AdminDashboardOrder, AdminOrderStats, DailyRevenuePoint, fetchAdminOrderStats } from './adminAnalytics';
 import { DELIVERY_LABELS, ORDER_STATUS_LABELS, OrderStatus, updateAdminOrderStatus } from './orders/adminOrders';
 import { AdminShell } from './AdminShell';
@@ -44,6 +46,12 @@ const SECTIONS = [
     description: 'Канбан, быстрая смена статусов, WhatsApp и накладные',
     icon: ShoppingBag,
     path: '/admin/orders' as const,
+  },
+  {
+    title: 'Доставка',
+    description: 'Порог бесплатной доставки, цены курьера и тарифы по городам',
+    icon: Truck,
+    path: '/admin/delivery' as const,
   },
   {
     title: 'Промокоды',
@@ -448,7 +456,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {stock.lowStockProducts.map((item) => (
+                  {stock.lowStockProducts.map((item) => {
+                    const thumbUrl = getPrimaryProductImage(item);
+                    return (
                     <button
                       key={item.id}
                       type="button"
@@ -456,11 +466,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                       className="w-full rounded-2xl bg-[#FAF6F0] hover:bg-[#EFE7D8]/70 border border-[#EFE7D8] px-3 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {item.images[0] ? (
+                        {thumbUrl ? (
                           <img
-                            src={item.images[0]}
+                            src={thumbUrl}
                             alt=""
                             className="w-9 h-9 rounded-xl object-cover border border-[#EBE3D6] shrink-0"
+                            loading="lazy"
                           />
                         ) : (
                           <span className="w-9 h-9 rounded-xl bg-white border border-[#EBE3D6] text-[#C88B80] flex items-center justify-center shrink-0">
@@ -482,7 +493,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                         {item.totalStock <= 0 ? 'Закончился' : `Мало: ${item.lowStockVariantCount}`}
                       </span>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -495,7 +507,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
         <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C88B80] mb-3.5">
           Разделы управления
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {SECTIONS.map(({ title, description, icon: Icon, path }) => (
             <div
               key={title}
