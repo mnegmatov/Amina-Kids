@@ -504,3 +504,24 @@ test('admin delete confirmation traps focus and closes with Escape', async ({ pa
   await expect(dialog).toHaveCount(0);
   await expect(deleteButton).toBeFocused();
 });
+
+test('orders continue beyond the first batch and linked purchases form a customer history', async ({page}) => {
+  await blockExternalRequests(page);
+  await mockAuth(page, '/admin/orders');
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/rpc/**`, route =>
+    route.request().url().endsWith('/get_staff_session') ? route.fallback() : route.fulfill({ json: [] }));
+  await page.route(`${IMAGE_ORIGIN}/rest/v1/orders**`, route => {
+    const next = new URL(route.request().url()).searchParams.has('or');
+    return route.fulfill({json:Array.from({length:next ? 1 : 250},(_,i)=>({
+      id: String(next ? 0 : 250-i).padStart(8,'0') + '-0000-4000-8000-000000000001',
+      customer_id:next || i===0 ? 'family' : null,
+      full_name:next ? 'Старый заказ' : 'Покупатель '+i, phone:'123', status:'delivered',
+      total_amount:100, created_at:'2026-03-01T10:00:00Z',
+    }))});
+  });
+  await expect(page.getByText('Скачать CSV · 251')).toBeVisible();
+  await page.getByPlaceholder('Поиск по имени, телефону или ID...').fill('Старый заказ');
+  await expect(page.getByText('Скачать CSV · 1')).toBeVisible();
+  await page.getByRole('button',{name:'Клиенты',exact:true}).click();
+  await expect(page.locator('summary').filter({hasText:'Покупатель 0'})).toContainText('Заказов 2');
+});

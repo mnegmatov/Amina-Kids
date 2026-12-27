@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeStoredCart, reconcileCartWithProducts } from '../lib/cartStorage.ts';
+import { cartChanges, normalizeStoredCart, reconcileCartWithProducts } from '../lib/cartStorage.ts';
 import { imagesForColor } from '../lib/catalogOptions.ts';
 import type { Product } from '../types.ts';
 
@@ -35,4 +35,12 @@ describe('cart persistence safety', () => {
     const legacy = { ...product, colors: [{ name: 'Молочный', hex: '#fff' }, color] };
     assert.deepEqual(imagesForColor(legacy, color), ['/catalog/main.jpg']);
   });
+});
+
+it('explains changed prices, sizes and removals', () => {
+  const cart = normalizeStoredCart([{id:'qa',product,selectedColor:product.colors[0],selectedSize:'98',quantity:1}]);
+  const changes = cartChanges(cart,[{...product,price:150,variants:[{color:'Синий',size:'104',stock:1}]}]);
+  assert.match(changes[0], /100 до 150/);
+  assert.match(changes[1], /104/);
+  assert.match(cartChanges(cart,[])[0], /убран/);
 });

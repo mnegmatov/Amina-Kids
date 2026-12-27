@@ -213,7 +213,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#7A695D]">
-                      Выручка по завершённым · месяц
+                      Доставлено из заказов этого месяца
                     </p>
                     <p className="text-xl sm:text-2xl font-serif font-normal text-[#4A3A0B] tabular-nums mt-1">
                       {formatOrderAmount(orderStats.revenueThisMonth)} с.
@@ -224,7 +224,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                   </svg>
                 </div>
                 <p className="text-[11px] text-[#7A695D] tabular-nums">
-                  Сегодня: {formatOrderAmount(orderStats.revenueToday)} с.
+                  Из оформленных сегодня: {formatOrderAmount(orderStats.revenueToday)} с.
+                  {orderStats.deliveredToday != null && <span className="block">Доставлено сегодня по дате выдачи: {formatOrderAmount(orderStats.deliveredToday)} с.</span>}
                 </p>
               </div>
 
@@ -289,6 +290,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             </div>
           )}
         </div>
+      )}
+
+      {orderStats?.buyers != null && (
+        <details className="mb-5 rounded-3xl border border-[#EBE3D6] bg-white p-5 text-sm text-[#4A3A0B]">
+          <summary className="cursor-pointer font-serif text-xl">Покупатели и спрос за всё время</summary>
+          <div className="mt-4 grid gap-5 sm:grid-cols-3">
+            <div className="space-y-2">
+              <p>Повторные покупки · {orderStats.repeatBuyers} из {orderStats.buyers} клиентов</p>
+              <p className="text-xs text-[#7A695D]">Учитываются карточки клиентов с двумя и более доставленными заказами.</p>
+              <p>Отменено · {orderStats.cancelledOrders} из {orderStats.totalOrders} заказов</p>
+            </div>
+            {(['sizes','colors'] as const).map(key => (
+              <div key={key}>
+                <h3 className="mb-2 font-semibold">{key === 'sizes' ? 'Размеры' : 'Цвета'} · доставлено</h3>
+                {!orderStats[key]?.length && <p>Пока нет данных</p>}
+                {orderStats[key]?.map(row => <div key={row.label} className="flex justify-between gap-2 border-b border-[#EFE7D8] py-1">
+                  <span>{row.label}</span><span>{row.units} шт.</span>
+                </div>)}
+              </div>
+            ))}
+          </div>
+        </details>
       )}
 
       {/* Amina OS 2-Column Live Workspace: Order Queue + Sales & Low Stock */}

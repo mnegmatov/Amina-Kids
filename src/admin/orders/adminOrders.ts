@@ -85,21 +85,36 @@ function normalizeOrder(row: Record<string, unknown>): AdminOrder {
 }
 
 export async function fetchAdminOrders(): Promise<AdminOrder[]> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, customer_id, full_name, phone, email, city, address, delivery_method, payment_method, comment, promo_code, privacy_policy_version, privacy_accepted_at, subtotal, discount_amount, delivery_amount, total_amount, status, created_at')
-    .order('created_at', { ascending: false });
+  const orders: AdminOrder[] = [];
+  let cursor: AdminOrder | undefined;
+  while (true) {
+    const query = supabase
+      .from('orders')
+      .select('id, customer_id, full_name, phone, email, city, address, delivery_method, payment_method, comment, promo_code, privacy_policy_version, privacy_accepted_at, subtotal, discount_amount, delivery_amount, total_amount, status, created_at', {count: 'exact'})
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false }).limit(250);
+    if (cursor) {
+      const date = cursor.created_at;
+      query.or(`created_at.lt.${date},and(created_at.eq.${date},id.lt.${cursor.id})`);
+    }
+    const {data, error, count} = await query;
 
-  if (error) {
-    throw new Error(
-      describeAdminError(error, 'Не удалось загрузить заказы.', {
-        permissionMessage:
-          'Недостаточно прав для просмотра заказов. Проверьте admin_users и RLS-политики таблиц orders и order_items.',
-        missingTableMessage: 'Таблица заказов не найдена в базе. Проверьте миграции проекта.',
-      }),
-    );
+    if (error) {
+      throw new Error(
+        describeAdminError(error, 'Не удалось загрузить заказы.', {
+          permissionMessage:
+            'Недостаточно прав для просмотра заказов. Проверьте admin_users и RLS-политики таблиц orders и order_items.',
+          missingTableMessage: 'Таблица заказов не найдена в базе. Проверьте миграции проекта.',
+        }),
+      );
+    }
+    const page = (data ?? []).map(row => normalizeOrder(row));
+    if (!page.length) return orders;
+    if (cursor && page.at(-1)?.id === cursor.id) throw new Error('Не удалось получить следующую страницу заказов.');
+    orders.push(...page);
+    if (count != null ? page.length >= count : page.length < 250) return orders;
+    cursor = page.at(-1);
   }
-  return (data ?? []).map((row) => normalizeOrder(row as Record<string, unknown>));
 }
 
 export async function fetchAdminOrderItems(orderId: string): Promise<AdminOrderItem[]> {

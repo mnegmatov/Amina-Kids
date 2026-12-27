@@ -26,6 +26,11 @@ export interface AdminOrderStats {
   cancelledOrders: number;
   /** Sum of `total_amount` for non-cancelled orders. */
   orderedTotal: number;
+  deliveredToday?: number;
+  buyers?: number;
+  repeatBuyers?: number;
+  sizes?: {label: string; units: number}[];
+  colors?: {label: string; units: number}[];
   revenueToday: number;
   revenueThisMonth: number;
   averageOrderValue: number;
@@ -47,12 +52,18 @@ interface OrderStatsRow {
 const dushanbeDay = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: 'Asia/Dushanbe' });
 const shortDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-/**
- * Computes dashboard order/revenue stats, 14-day revenue trend, and the live
- * order queue client-side from the `orders` rows the admin already has SELECT
- * access to — zero extra requests or new RLS policies needed.
- */
 export async function fetchAdminOrderStats(): Promise<AdminOrderStats> {
+  const { data: summary, error: summaryError } = await supabase.rpc('admin_order_summary');
+  if (summary?.dailyRevenue?.length === 14) {
+    return {
+      ...summary,
+      dailyRevenue: summary.dailyRevenue.map((point: DailyRevenuePoint) => ({
+        ...point, label: shortDay.format(new Date(point.dateKey)).replace('.', ''),
+      })),
+    };
+  }
+  // Existing installations can still serve the dashboard before migration.
+  if (summaryError && !['PGRST202','42883'].includes(summaryError.code)) throw summaryError;
   const rows: OrderStatsRow[] = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {

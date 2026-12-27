@@ -141,7 +141,8 @@ describe('Netlify secure checkout boundary', () => {
       calls.push({ url, body: String(init?.body ?? ''), headers: new Headers(init?.headers) });
       if (url.includes('siteverify')) return Response.json({ success: true, hostname: 'aminakids.netlify.app', action: 'create_order' });
       if (url.endsWith('/consume_order_rate_limit')) return Response.json(true);
-      return Response.json([{ order_id: 'test-order-id', subtotal: 100, discount_amount: 0, delivery_amount: 0, total_amount: 100 }]);
+      if (url.endsWith('/issue_tracking_link')) return Response.json('12345678-2222-4444-8444-111111111111');
+      return Response.json([{ order_id: '11111111-1111-4111-8111-111111111111', subtotal: 100, discount_amount: 0, delivery_amount: 0, total_amount: 100 }]);
     };
     try {
       const payload = {
@@ -151,13 +152,15 @@ describe('Netlify secure checkout boundary', () => {
       };
       const response = await createOrderHandler(request(payload), { ip: '192.0.2.4' });
       assert.equal(response.status, 200);
-      assert.equal(calls.length, 3);
+      assert.equal(calls.length, 4);
+      assert.deepEqual(JSON.parse(calls[3].body), {p_request: payload.p_request_id, p_order:'11111111-1111-4111-8111-111111111111'});
+      assert.equal((await response.clone().json()).data[0].tracking_token, '12345678-2222-4444-8444-111111111111');
       const orderCall = calls[2];
       assert.ok(orderCall.url.endsWith('/rest/v1/rpc/create_order_secure'));
       assert.equal(orderCall.headers.get('authorization'), 'Bearer test-service-role-key');
       assert.equal(JSON.parse(orderCall.body).turnstile_token, undefined);
       assert.equal(JSON.parse(orderCall.body).p_city, 'Худжанд');
-      assert.equal((await response.json()).data[0].order_id, 'test-order-id');
+      assert.equal((await response.json()).data[0].order_id, '11111111-1111-4111-8111-111111111111');
     } finally {
       globalThis.fetch = oldFetch;
       restore();

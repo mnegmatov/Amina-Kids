@@ -197,6 +197,20 @@ export default async function createOrder(request, { env, ip, host }) {
     });
     const data = await rpc.json().catch(() => null);
     if (!rpc.ok) return publicCheckoutError(data);
+    // Link generation is optional. Never retry a successful purchase because it failed.
+    const row = Array.isArray(data) ? data[0] : data;
+    if (rpcPayload.p_request_id && UUID.test(row?.order_id)) {
+      try {
+        const link = await fetch(`${supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/issue_tracking_link`, {
+          method: 'POST',
+          headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ p_order: row.order_id, p_request: rpcPayload.p_request_id }),
+          signal: AbortSignal.timeout(2500),
+        });
+        const token = link.ok && await link.json();
+        if (typeof token === 'string' && UUID.test(token)) row.tracking_token = token;
+      } catch { /* Order already committed. */ }
+    }
     return json({ data });
   } catch {
     return json({ message: 'Оформление заказа временно недоступно. Попробуйте позже.' }, 503);

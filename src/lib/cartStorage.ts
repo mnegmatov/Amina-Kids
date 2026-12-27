@@ -64,3 +64,24 @@ export function reconcileCartWithProducts(items: CartItem[], products: Product[]
     return [{ ...item, product, selectedColor }];
   });
 }
+
+export function cartChanges(items: CartItem[], products: Product[]): string[] {
+  const catalog = new Map(products.map(product => [product.id, product]));
+  const notices: string[] = [];
+  for (const item of items) {
+    const product = catalog.get(item.product.id);
+    const label = [item.product.name, item.selectedColor.name, item.selectedSize].join(' · ');
+    if (!product) {
+      notices.push(`${label} — больше нет в каталоге, товар убран из корзины.`);
+      continue;
+    }
+    if (product.price !== item.product.price) {
+      notices.push(`${label} — цена изменилась с ${item.product.price} до ${product.price} с.`);
+    }
+    const available = product.variants?.filter(v => v.color === item.selectedColor.name && v.stock > 0);
+    if (available && !available.some(v => v.size === item.selectedSize)) {
+      notices.push(`${label} — нет в наличии.` + (available.length ? ' Доступные размеры: ' + available.map(v=>v.size).join(', ') : ''));
+    }
+  }
+  return notices;
+}

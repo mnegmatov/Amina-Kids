@@ -12,6 +12,8 @@ import { checkCartStock, maxPurchasableQty, MAX_CART_QUANTITY, StockStatus } fro
 import { DEFAULT_DELIVERY_CONFIG, type DeliveryConfig } from '../lib/deliveryMath';
 
 interface CartDrawerProps {
+  changes: string[];
+  dismissChanges: () => void;
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
@@ -27,7 +29,7 @@ interface CartDrawerProps {
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
   onClose,
-  cartItems,
+  changes, dismissChanges, cartItems,
   deliveryConfig = DEFAULT_DELIVERY_CONFIG,
   onUpdateQuantity,
   onRemoveItem,
@@ -219,6 +221,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </button>
           </div>
 
+          {changes.length > 0 && <div role="status" className="max-h-32 overflow-auto bg-[#F8EBE8] p-4 text-xs text-[#4A3A0B]">
+            {changes.map((notice,i) => <p key={i} className="mb-1">{notice}</p>)}
+            <button className="py-2 font-semibold underline" onClick={dismissChanges}>Понятно</button>
+          </div>}
           {/* Free Shipping Progress */}
           {cartItems.length > 0 && showFreeShippingBar && (
             <div className="p-3.5 sm:p-4 bg-[#FAF6F0] border-b border-[#E8E0D5] shrink-0">

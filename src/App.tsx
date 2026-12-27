@@ -22,7 +22,7 @@ import { Footer } from './components/Footer';
 import { Toast } from './components/Toast';
 import { WhatsAppFloat } from './components/WhatsAppFloat';
 import { MAX_CART_QUANTITY } from './lib/stockCheck';
-import { normalizeStoredCart, reconcileCartWithProducts } from './lib/cartStorage';
+import { cartChanges, normalizeStoredCart, reconcileCartWithProducts } from './lib/cartStorage';
 import { applyPageSeo } from './lib/seo';
 
 import { HomePage } from './pages/HomePage';
@@ -105,6 +105,8 @@ export default function App() {
         const productIds = new Set(PRODUCTS.map((product) => product.id));
         setProducts(PRODUCTS);
         setProductsUsingFallback(true);
+        const notices = cartChanges(cartRef.current, PRODUCTS);
+        if (notices.length) setChanges(notices);
         setCartItems((current) => reconcileCartWithProducts(current, PRODUCTS));
         setWishlistIds((current) => current.filter((id) => productIds.has(id)));
         setProductsLoading(false);
@@ -120,6 +122,8 @@ export default function App() {
         const fetchedIds = new Set(fetched.map((product) => product.id));
         setProducts(fetched);
         setProductsUsingFallback(false);
+        const notices = cartChanges(cartRef.current, fetched);
+        if (notices.length) setChanges(notices);
         setCartItems((current) => reconcileCartWithProducts(current, fetched));
         setWishlistIds((current) => current.filter((id) => fetchedIds.has(id)));
       } catch (error) {
@@ -261,6 +265,9 @@ export default function App() {
     }
   });
 
+  const cartRef = useRef(cartItems);
+  useEffect(() => { cartRef.current = cartItems; }, [cartItems]);
+  const [changes, setChanges] = useState<string[]>([]);
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('amina_wishlist');
@@ -354,6 +361,7 @@ export default function App() {
   }, []);
 
   const handleClearCart = useCallback(() => {
+    setChanges([]);
     setCartItems([]);
     setPromoCode('');
     setPromoDiscount(null);
@@ -872,6 +880,8 @@ export default function App() {
       {hasOpenedCartDrawer && (
         <Suspense fallback={null}>
           <CartDrawer
+            changes={changes}
+            dismissChanges={() => setChanges([])}
             isOpen={cartDrawerOpen}
             onClose={handleCloseCart}
             cartItems={cartItems}

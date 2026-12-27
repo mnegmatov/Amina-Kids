@@ -1,3 +1,6 @@
+import { TrackingLink } from './TrackingLink';
+import { Customers } from './Customers';
+import { orderDay, ordersCsv } from './orderInsights';
 import { RecordStaffHistory } from '../staff/StaffHistory';
 import { useStaff } from '../staff/staffContext';
 import { AdminSalesHistory } from './AdminSalesHistory';
@@ -78,7 +81,15 @@ interface AdminOrdersPageProps {
 }
 
 export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
-  const seller = useStaff()?.role === 'seller';
+  const role = useStaff()?.role;
+  const seller = role === 'seller';
+  const insights = role === 'owner' || role === 'manager';
+  const [customers, showCustomers] = useState(false);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [synced, setSynced] = useState('');
+  const fetching = useRef(false);
+  const edits = useRef(0);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [items, setItems] = useState<AdminOrderItem[]>([]);
@@ -97,14 +108,22 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
   const orderDrawerRef = useRef<HTMLElement | null>(null);
   const cancelDialogRef = useRef<HTMLDivElement>(null);
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
+  const loadOrders = useCallback(async (background = false) => {
+    if (fetching.current) return;
+    fetching.current = true;
+    const revision = edits.current;
+    if (!background) setLoading(true);
     setError('');
     try {
-      setOrders(await fetchAdminOrders());
+      const fresh = await fetchAdminOrders();
+      if (!statusSavingRef.current && edits.current === revision) {
+        setOrders(fresh);
+        setSynced(new Date().toLocaleTimeString('ru-RU'));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось загрузить заказы');
     } finally {
+      fetching.current = false;
       setLoading(false);
     }
   }, []);
@@ -112,6 +131,17 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (selectedOrder) return;
+    const sync = () => { if (!document.hidden) void loadOrders(true); };
+    document.addEventListener('visibilitychange', sync);
+    const timer = window.setInterval(sync, 120000);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [selectedOrder, loadOrders]);
 
   useBodyScrollLock(Boolean(selectedOrder));
 
@@ -172,10 +202,11 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
           !query ||
           [order.id, order.full_name, order.phone, order.email ?? '', order.city]
             .some((value) => value.toLowerCase().includes(query));
-        return matchesStatus && matchesSearch;
+        const day = orderDay(order.created_at);
+        return matchesStatus && matchesSearch && (!from || day >= from) && (!to || day <= to);
       })
       .sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
-  }, [filter, orders, search]);
+  }, [filter, orders, search, from, to]);
 
   const kanbanColumns = useMemo(
     () => [
@@ -208,6 +239,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
     setStatusSaving(true);
     try {
       await updateAdminOrderStatus(selectedOrder.id, status, selectedOrder.status);
+      edits.current++;
       const updated = { ...selectedOrder, status };
       setSelectedOrder((current) => (current?.id === updated.id ? updated : current));
       setOrders((current) => current.map((order) => (order.id === updated.id ? updated : order)));
@@ -299,6 +331,23 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
       }
     >
       {!seller && <AdminSalesHistory />}
+      <div className="mb-4 flex flex-wrap items-center gap-3 text-xs text-[#574632]">
+        {insights && <button aria-expanded={customers} onClick={() => showCustomers(!customers)}
+          className="rounded-full bg-[#4A3A0B] px-4 py-3 text-white">{customers ? 'Скрыть клиентов' : 'Клиенты'}</button>}
+        <label>С <input type="date" className="rounded-xl border border-[#E6DDD0] bg-white p-2" value={from} max={to} onChange={e=>setFrom(e.target.value)} /></label>
+        <label>По <input type="date" className="rounded-xl border border-[#E6DDD0] bg-white p-2" value={to} min={from} onChange={e=>setTo(e.target.value)} /></label>
+        {(from || to) && <button className="underline" onClick={()=>{setFrom(''); setTo('');}}>Сбросить даты</button>}
+        {insights && <button disabled={!filteredOrders.length || loading || !!error} className="rounded-full border border-[#D5C6B3] px-4 py-3 disabled:opacity-50" onClick={() => {
+          const url = URL.createObjectURL(new Blob([ordersCsv(filteredOrders, ORDER_STATUS_LABELS)], {type:'text/csv;charset=utf-8'}));
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'amina-orders.csv';
+          link.click();
+          setTimeout(()=>URL.revokeObjectURL(url), 10000);
+        }}>Скачать CSV · {filteredOrders.length}</button>}
+        {synced && <span className="ml-auto">Обновлено в {synced}</span>}
+      </div>
+      {customers && insights && <Customers orders={orders} open={openOrder} />}
       <div>
         <div className="flex flex-col sm:flex-row gap-3 mb-5">
           <div className="relative flex-1">
@@ -682,6 +731,7 @@ export const AdminOrdersPage: React.FC<AdminOrdersPageProps> = ({ user }) => {
                       </b>
                     </div>
                   </div>
+                  {insights && <TrackingLink key={selectedOrder.id} orderId={selectedOrder.id} />}
                   <RecordStaffHistory entity="orders" id={selectedOrder.id} revision={selectedOrder.status} />
                   {!seller && selectedOrder.status === 'delivered' && (
                     <OrderReviewInvite key={selectedOrder.id} orderId={selectedOrder.id} />

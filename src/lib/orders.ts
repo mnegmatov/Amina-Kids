@@ -71,11 +71,13 @@ function readRevisedTotals(details: string | null): OrderTotals {
 }
 
 export interface CreateOrderResult {
+  trackingToken?: string;
   orderId: string;
   totals: OrderTotals;
 }
 
 interface CreateOrderSecureRow {
+  tracking_token?: string;
   order_id: string;
   subtotal: number;
   discount_amount: number;
@@ -267,6 +269,7 @@ export async function createOrder(
 
     clearRequest(requestKey);
     return {
+      trackingToken: row.tracking_token,
       orderId: row.order_id,
       totals: {
         subtotal: row.subtotal,

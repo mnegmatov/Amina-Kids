@@ -13,6 +13,7 @@ const isAdminRoute = window.location.pathname.startsWith('/admin');
 // they're actually visiting: a shopper's browser never has to download the
 // admin dashboard/products/orders code, and vice versa. Behavior is
 // unchanged — this only affects which JS is fetched, not what renders.
+const TrackingPage = lazy(() => import('./pages/TrackingPage'));
 const ReviewInvitePage = lazy(() => import('./pages/ReviewInvitePage.tsx'));
 const App = lazy(() => import('./App.tsx'));
 const AdminApp = lazy(() => import('./admin/AdminApp.tsx'));
@@ -55,7 +56,7 @@ createRoot(document.getElementById('root')!).render(
       <MotionConfig reducedMotion="user">
       <LazyMotion features={domAnimation}>
       <Suspense fallback={<div role="status" style={{minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#4A3A0B', background: '#F7F1E5', fontFamily: 'sans-serif'}}>Загружаем AMINA KIDS…</div>}>
-        {isAdminRoute ? <AdminApp /> : window.location.pathname === '/review' ? <ReviewInvitePage /> : <App />}
+        {location.pathname === '/track' ? <TrackingPage /> : isAdminRoute ? <AdminApp /> : window.location.pathname === '/review' ? <ReviewInvitePage /> : <App />}
       </Suspense>
       </LazyMotion>
       </MotionConfig>

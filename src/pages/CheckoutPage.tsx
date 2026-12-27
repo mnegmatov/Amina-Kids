@@ -46,6 +46,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [step1Error, setStep1Error] = useState('');
   const [orderComplete, setOrderComplete] = useState(false);
+  const [tracking, setTracking] = useState<string>();
   const [orderId, setOrderId] = useState('');
   const [confirmedTotal, setConfirmedTotal] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -223,6 +224,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }, grandTotal, privacyPolicy ? acceptedPolicyVersion : null, turnstileToken);
 
       setOrderId(result.orderId);
+      setTracking(result.trackingToken);
       setConfirmedTotal(result.totals.totalAmount);
       setOrderComplete(true);
       onClearCart();
@@ -269,6 +271,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           </p>
         </div>
 
+        {tracking && <div className="rounded-3xl bg-[#FAF6F0] p-5 text-center">
+          <a className="inline-block rounded-full bg-[#4A3A0B] px-6 py-3 text-white" href={`/track#${tracking}`}>Отследить заказ</a>
+          <p className="mt-2 text-xs">Сохраните личную ссылку на странице заказа. Она действует 60 дней.</p>
+        </div>}
         {/* Order Receipt Box */}
         <div className="p-5 sm:p-6 bg-white rounded-3xl border border-[#E8E0D5] text-left text-xs space-y-3 shadow-sm">
           <h3 className="font-bold text-[#33261D] border-b border-[#E8E0D5] pb-2.5">Детали заказа</h3>
